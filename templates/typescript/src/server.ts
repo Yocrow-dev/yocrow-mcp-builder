@@ -1,13 +1,12 @@
 import { createServer } from "node:http";
-import { localhostHostValidation, localhostOriginValidation, NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
-import { McpServer } from "@modelcontextprotocol/server";
+import { localhostHostValidation, localhostOriginValidation, toWebRequest } from "@modelcontextprotocol/node";
+import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { authenticate, isMetadataRequest, oauthEnabled, send, sendMetadata } from "./auth.ts";
 import { registerTools } from "./tools.ts";
 
-const info = { name: "saas-mcp-server", version: "0.1.0" };
-
 function build(): McpServer {
-  const server = new McpServer(info);
+  const server = new McpServer({ name: "saas-mcp-server", version: "0.1.0" });
   registerTools(server);
   return server;
 }
@@ -16,16 +15,18 @@ if (process.env.MCP_TRANSPORT === "http") {
   const port = Number(process.env.PORT ?? 3000);
   const validateHost = localhostHostValidation();
   const validateOrigin = localhostOriginValidation();
-  // Stateless: a fresh server per request, as the 2026-07-28 spec allows.
+  // Serves the 2026-07-28 stateless protocol and falls back for 2025-era clients.
+  const handler = createMcpHandler(build);
   createServer(async (req, res) => {
     if (!validateHost(req, res) || !validateOrigin(req, res)) return;
+    if (isMetadataRequest(req)) return sendMetadata(res);
     if (req.url !== "/mcp") {
       res.writeHead(404).end();
       return;
     }
-    const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-    await build().connect(transport);
-    await transport.handleRequest(req, res);
+    const authInfo = oauthEnabled ? await authenticate(req, res) : undefined;
+    if (oauthEnabled && !authInfo) return;
+    await send(res, await handler.fetch(await toWebRequest(req), { authInfo }));
   }).listen(port, "127.0.0.1");
 } else {
   await build().connect(new StdioServerTransport());

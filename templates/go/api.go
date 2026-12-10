@@ -20,9 +20,13 @@ var (
 )
 
 // call sends one request to the SaaS API and decodes the JSON response into out.
-func call(ctx context.Context, method, path string, query url.Values, body, out any) error {
-	if baseURL == "" || apiKey == "" {
-		return errors.New("set SAAS_API_URL and SAAS_API_KEY")
+// token is the caller's OAuth access token. Without it the server's API key is used.
+func call(ctx context.Context, token, method, path string, query url.Values, body, out any) error {
+	if token == "" {
+		token = apiKey
+	}
+	if baseURL == "" || token == "" {
+		return errors.New("set SAAS_API_URL, and SAAS_API_KEY or OAuth")
 	}
 	target, err := url.JoinPath(baseURL, path)
 	if err != nil {
@@ -43,7 +47,7 @@ func call(ctx context.Context, method, path string, query url.Values, body, out 
 	if err != nil {
 		return err
 	}
-	request.Header.Set("Authorization", "Bearer "+apiKey)
+	request.Header.Set("Authorization", "Bearer "+token)
 	request.Header.Set("Content-Type", "application/json")
 	response, err := httpClient.Do(request)
 	if err != nil {

@@ -2,9 +2,10 @@ import os
 
 from mcp.server.mcpserver import MCPServer
 
+from .auth import auth_options
 from .tools import register_tools
 
-server = MCPServer("saas-mcp-server", version="0.1.0")
+server = MCPServer("saas-mcp-server", version="0.1.0", **auth_options())
 register_tools(server)
 
 

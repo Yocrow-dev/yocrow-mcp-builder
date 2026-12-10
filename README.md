@@ -39,6 +39,8 @@ git clone https://github.com/Yocrow-dev/yocrow-mcp-builder ~/.claude/skills/yocr
 - API key or OAuth sign-in, using the SDKs' own security helpers.
 - A report listing the tools, the check result and anything left for you to set up.
 
+See [examples/github](examples/github) for a server built with the skill.
+
 ## Check any MCP server
 
 The check works on any MCP server that runs over stdio, including ones not built with this skill. It needs Node.js 24 or later.

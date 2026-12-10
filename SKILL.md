@@ -26,7 +26,7 @@ Read `reference/tool-design.md` and apply every rule. Write the tool list as a t
 
 ## 3. Start from the template
 
-Copy `templates/<language>/` into the project. It already provides the transport switch, the API client, error handling and two example tools. Replace the example tools with the designed ones. Keep the structure.
+Copy `templates/<language>/` into the project. It already provides the transport switch, OAuth, the API client, error handling and two example tools. Replace the example tools with the designed ones. Keep the structure.
 
 ## 4. Add authentication
 
@@ -45,7 +45,13 @@ npm --prefix <skill>/scripts install
 node <skill>/scripts/check.mjs -- <command that starts the server over stdio>
 ```
 
-Then call each tool once with real or sandbox credentials and confirm the result is small and correct. For a hosted server, also run `npx @modelcontextprotocol/inspector` against the HTTP endpoint.
+Then call each tool once with real or sandbox credentials and confirm the result is small and correct. For a hosted server, also list the tools over HTTP:
+
+```sh
+npx @modelcontextprotocol/inspector --cli http://127.0.0.1:3000/mcp --transport http --method tools/list
+```
+
+See `examples/github` for a finished server built this way.
 
 ## 7. Report
 

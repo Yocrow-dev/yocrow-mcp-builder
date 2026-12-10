@@ -41,7 +41,7 @@ func registerTools(server *mcp.Server) {
 		Name:        "search_items",
 		Description: "Search items by text. Returns up to `limit` matches, newest first.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, SearchOutput, error) {
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, SearchOutput, error) {
 		limit := in.Limit
 		if limit < 1 || limit > 50 {
 			limit = 10
@@ -54,7 +54,7 @@ func registerTools(server *mcp.Server) {
 			Data       []Item `json:"data"`
 			NextCursor string `json:"next_cursor"`
 		}
-		err := call(ctx, http.MethodGet, "items", query, nil, &page)
+		err := call(ctx, callerToken(req), http.MethodGet, "items", query, nil, &page)
 		return nil, SearchOutput{Items: page.Data, NextCursor: page.NextCursor}, err
 	})
 
@@ -62,9 +62,9 @@ func registerTools(server *mcp.Server) {
 		Name:        "create_item",
 		Description: "Create an item. Returns the new item.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &notDestructive},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in CreateInput) (*mcp.CallToolResult, Item, error) {
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in CreateInput) (*mcp.CallToolResult, Item, error) {
 		var item Item
-		err := call(ctx, http.MethodPost, "items", nil, in, &item)
+		err := call(ctx, callerToken(req), http.MethodPost, "items", nil, in, &item)
 		return nil, item, err
 	})
 }

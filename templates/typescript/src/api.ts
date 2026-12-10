@@ -9,11 +9,13 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
-  if (!baseUrl || !apiKey) throw new ApiError(0, "Set SAAS_API_URL and SAAS_API_KEY.");
+// token is the caller's OAuth access token. Without it the server's API key is used.
+export async function api<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown, token?: string): Promise<T> {
+  const credential = token ?? apiKey;
+  if (!baseUrl || !credential) throw new ApiError(0, "Set SAAS_API_URL, and SAAS_API_KEY or OAuth.");
   const response = await fetch(new URL(path, baseUrl), {
     method,
-    headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+    headers: { authorization: `Bearer ${credential}`, "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(15_000),
   });

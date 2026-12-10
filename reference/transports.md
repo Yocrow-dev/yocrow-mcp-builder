@@ -29,7 +29,7 @@ Editor config:
 
 - Serve one endpoint, `/mcp`.
 - The templates listen on `127.0.0.1` for local testing. In production, bind to the address your platform requires and put the server behind HTTPS.
-- Add authentication from `auth.md` before exposing it.
+- Turn on OAuth from `auth.md` before exposing it.
 - Keep no per-user state in memory. Store anything that must persist in the product's own backend.
 
 Editor config:

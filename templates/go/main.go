@@ -28,6 +28,10 @@ func main() {
 	}
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return newServer() }, &mcp.StreamableHTTPOptions{Stateless: true})
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", handler)
+	if oauthIssuer == "" {
+		mux.Handle("/mcp", handler)
+	} else if err := withOAuth(context.Background(), mux, handler); err != nil {
+		log.Fatal(err)
+	}
 	log.Fatal(http.ListenAndServe("127.0.0.1:"+port, mux))
 }

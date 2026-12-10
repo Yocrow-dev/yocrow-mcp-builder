@@ -2,9 +2,14 @@ module example.com/saas-mcp-server
 
 go 1.25.0
 
-require github.com/modelcontextprotocol/go-sdk v1.9.1
+require (
+	github.com/MicahParks/keyfunc/v3 v3.9.2
+	github.com/golang-jwt/jwt/v5 v5.3.1
+	github.com/modelcontextprotocol/go-sdk v1.9.1
+)
 
 require (
+	github.com/MicahParks/jwkset v0.11.4 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/segmentio/asm v1.1.3 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect

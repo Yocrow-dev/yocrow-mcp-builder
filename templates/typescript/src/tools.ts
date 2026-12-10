@@ -25,10 +25,10 @@ export function registerTools(server: McpServer): void {
       }),
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async ({ query, limit, cursor }) => {
+    async ({ query, limit, cursor }, ctx) => {
       try {
         const params = new URLSearchParams({ q: query, limit: String(limit), ...(cursor ? { cursor } : {}) });
-        const page = await api<{ data: Item[]; next_cursor?: string }>("GET", `/items?${params}`);
+        const page = await api<{ data: Item[]; next_cursor?: string }>("GET", `/items?${params}`, undefined, ctx.http?.authInfo?.token);
         return text({ items: page.data.map(compact), next_cursor: page.next_cursor ?? null });
       } catch (error) {
         return failure(error);
@@ -46,9 +46,9 @@ export function registerTools(server: McpServer): void {
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async (input) => {
+    async (input, ctx) => {
       try {
-        return text(compact(await api<Item>("POST", "/items", input)));
+        return text(compact(await api<Item>("POST", "/items", input, ctx.http?.authInfo?.token)));
       } catch (error) {
         return failure(error);
       }

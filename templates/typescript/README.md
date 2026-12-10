@@ -7,6 +7,7 @@ npm install
 npm start              # stdio
 npm run start:http     # Streamable HTTP on 127.0.0.1:3000/mcp
 npm run typecheck
+OAUTH_ISSUER=... OAUTH_JWKS_URL=... MCP_RESOURCE_URL=... npm run start:http   # with OAuth
 ```
 
-Tools live in `src/tools.ts`. The API client is `src/api.ts`.
+Tools live in `src/tools.ts`, OAuth in `src/auth.ts` and the API client in `src/api.ts`.
