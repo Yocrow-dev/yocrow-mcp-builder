@@ -1,0 +1,31 @@
+name: SDK watch
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare pinned SDK versions with the latest releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ts=$(npm view @modelcontextprotocol/server version)
+          py=$(curl -fsSL https://pypi.org/pypi/mcp/json | jq -r .info.version)
+          go=$(curl -fsSL https://proxy.golang.org/github.com/modelcontextprotocol/go-sdk/@latest | jq -r .Version)
+          changed=""
+          [ "$ts" != "$(jq -r .typescript sdk-versions.json)" ] && changed="$changed TypeScript $ts,"
+          [ "$py" != "$(jq -r .python sdk-versions.json)" ] && changed="$changed Python $py,"
+          [ "$go" != "$(jq -r .go sdk-versions.json)" ] && changed="$changed Go $go,"
+          [ -z "$changed" ] && exit 0
+          title="SDK update:${changed%,}"
+          gh issue list --state open --search "$title in:title" --json number --jq length | grep -q '^0$' || exit 0
+          gh issue create --title "$title" --body "Review the release notes and the MCP specification changelog, update the templates and \`sdk-versions.json\`, then run the check against every template."

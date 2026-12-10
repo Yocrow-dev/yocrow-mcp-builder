@@ -1,0 +1,11 @@
+{
+  "name": "yocrow-mcp-check",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "bin": { "yocrow-mcp-check": "check.mjs" },
+  "dependencies": {
+    "@modelcontextprotocol/client": "^2.5.0"
+  }
+}
