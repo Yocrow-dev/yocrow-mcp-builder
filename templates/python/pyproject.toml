@@ -8,5 +8,5 @@ dependencies = ["mcp>=2.3,<3", "httpx2>=2.10"]
 saas-mcp-server = "saas_mcp.server:main"
 
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
