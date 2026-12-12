@@ -11,6 +11,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { SCOPES } from "./scopes.ts";
+import { exchangeConfigured } from "./upstream.ts";
 
 const issuer = process.env.OAUTH_ISSUER ?? "";
 
@@ -21,6 +22,7 @@ function settings() {
   const jwksUrl = process.env.OAUTH_JWKS_URL;
   const resourceUrl = process.env.MCP_RESOURCE_URL;
   if (!jwksUrl || !resourceUrl) throw new Error("OAuth needs OAUTH_JWKS_URL and MCP_RESOURCE_URL.");
+  if (!exchangeConfigured) throw new Error("OAuth needs OAUTH_TOKEN_URL, OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET and SAAS_API_AUDIENCE for the token exchange.");
   const resource = new URL(resourceUrl);
   return { resource, jwks: createRemoteJWKSet(new URL(jwksUrl)), metadataUrl: getOAuthProtectedResourceMetadataUrl(resource) };
 }
@@ -37,6 +39,7 @@ const verifier = {
         scopes: String(payload.scope ?? "").split(" ").filter(Boolean),
         expiresAt: payload.exp,
         resource: config!.resource,
+        extra: { subject: payload.sub },
       };
     } catch {
       // Any verification failure must surface as invalid_token, which the SDK turns into a 401.

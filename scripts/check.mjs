@@ -59,9 +59,18 @@ for (const tool of tools) {
 
   const schema = tool.inputSchema ?? {};
   if (schema.type !== "object") errors.push(at("inputSchema must be an object schema."));
+  if (level(tool) === "full" && schema.properties?.confirm?.type !== "boolean") {
+    warnings.push(at("full access tool without a boolean confirm input. Require confirm: true before deleting or overwriting."));
+  }
   for (const [key, property] of Object.entries(schema.properties ?? {})) {
     const text = property?.description ?? "";
     if (text.length > LIMITS.propertyDescription) errors.push(at(`${key} description is ${text.length} characters, the limit is ${LIMITS.propertyDescription}.`));
+    if (property?.format === "uri" || /(^|_)(url|uri|endpoint|webhook|callback)s?$/i.test(key)) {
+      warnings.push(at(`${key} takes a URL. Allow only the product's own hosts and block private addresses, see reference/security.md.`));
+    }
+    if (property?.type === "string" && property.maxLength === undefined && property.enum === undefined && property.pattern === undefined && property.format === undefined) {
+      warnings.push(at(`${key} is an unbounded string. Set maxLength, pattern or enum.`));
+    }
     if (text && text.toLowerCase().replace(/[^a-z]/g, "") === key.toLowerCase().replace(/[^a-z]/g, "")) {
       warnings.push(at(`${key} description only repeats its name. Remove it or say something new.`));
     }

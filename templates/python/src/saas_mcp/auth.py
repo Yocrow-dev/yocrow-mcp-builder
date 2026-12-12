@@ -5,6 +5,8 @@ import jwt
 from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings
 
+from .upstream import EXCHANGE_CONFIGURED
+
 ISSUER = os.environ.get("OAUTH_ISSUER", "")
 # OAuth is on when OAUTH_ISSUER is set. MCP_RESOURCE_URL is this server's public /mcp URL.
 OAUTH_ENABLED = ISSUER != ""
@@ -39,6 +41,8 @@ class JwtVerifier:
 def auth_options() -> dict:
     if not OAUTH_ENABLED:
         return {}
+    if not EXCHANGE_CONFIGURED:
+        raise SystemExit("OAuth needs OAUTH_TOKEN_URL, OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET and SAAS_API_AUDIENCE for the token exchange.")
     settings = AuthSettings(
         issuer_url=ISSUER,
         resource_server_url=os.environ["MCP_RESOURCE_URL"],

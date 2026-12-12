@@ -24,14 +24,16 @@ Every tool definition is sent to the model on every turn. Each extra tool and wo
 ## Inputs
 
 - Mark required fields. Give optional fields defaults.
-- Use enums, minimums, maximums and lengths instead of describing them in text.
+- Bound every input: `maxLength`, `pattern` or `enum` on strings, a range on numbers. The check warns otherwise.
+- Validate IDs with a pattern that rejects `.` and `..`, and URL-encode every value placed in a path.
 - Accept identifiers the agent already has, such as the ID or URL returned by another tool.
 
 ## Outputs
 
 - Return only the fields an agent needs for its next step: IDs, names, status, URLs, timestamps. Drop internal and display-only fields.
 - Paginate every list. Take `limit` with a small default and return `next_cursor`.
-- Keep a single result under about 10,000 characters. Truncate long text fields and say so.
+- Keep a single result under 10,000 characters. The templates refuse larger results and tell the agent to narrow the query. Truncate long text fields and say so.
+- Return text written by users, such as comments, in named fields. Never place it in descriptions.
 - On failure return the upstream status and message, so the agent can correct its call.
 
 ## Access levels
@@ -46,4 +48,5 @@ Give every tool exactly one level. The level sets its annotations and its OAuth 
 
 - Never combine levels in one tool. A tool that reads and may also change data is a write tool.
 - Also set `idempotentHint: true` on write tools when repeating the call has no further effect, and `openWorldHint: true` when the tool reaches an external service.
+- Full access tools take a `confirm: true` argument, so nothing is deleted as a side effect.
 - Name tools so the verb matches the level. The check fails a `delete_` tool that is not full access, and a `create_` or `update_` tool marked read.

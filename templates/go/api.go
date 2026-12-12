@@ -7,10 +7,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
+	"strconv"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+const (
+	retries = 2
+	maxWait = 10 * time.Second
 )
 
 var (
@@ -19,14 +29,17 @@ var (
 	httpClient = &http.Client{Timeout: 15 * time.Second}
 )
 
-// call sends one request to the SaaS API and decodes the JSON response into out.
-// token is the caller's OAuth access token. Without it the server's API key is used.
-func call(ctx context.Context, token, method, path string, query url.Values, body, out any) error {
-	if token == "" {
-		token = apiKey
+// call sends one request to the SaaS API for the caller of req and decodes the JSON response into out.
+func call(ctx context.Context, req *mcp.CallToolRequest, method, path string, query url.Values, body, out any) error {
+	if baseURL == "" {
+		return errors.New("set SAAS_API_URL")
 	}
-	if baseURL == "" || token == "" {
-		return errors.New("set SAAS_API_URL, and SAAS_API_KEY or OAuth")
+	if err := rateLimit(callerID(req)); err != nil {
+		return err
+	}
+	token, err := credential(ctx, callerToken(req))
+	if err != nil {
+		return err
 	}
 	target, err := url.JoinPath(baseURL, path)
 	if err != nil {
@@ -35,32 +48,67 @@ func call(ctx context.Context, token, method, path string, query url.Values, bod
 	if len(query) > 0 {
 		target += "?" + query.Encode()
 	}
-	var reader io.Reader
+	var payload []byte
 	if body != nil {
-		encoded, err := json.Marshal(body)
+		if payload, err = json.Marshal(body); err != nil {
+			return err
+		}
+	}
+	read := method == http.MethodGet
+
+	for attempt := 0; ; attempt++ {
+		request, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(payload))
 		if err != nil {
 			return err
 		}
-		reader = bytes.NewReader(encoded)
-	}
-	request, err := http.NewRequestWithContext(ctx, method, target, reader)
-	if err != nil {
-		return err
-	}
-	request.Header.Set("Authorization", "Bearer "+token)
-	request.Header.Set("Content-Type", "application/json")
-	response, err := httpClient.Do(request)
-	if err != nil {
-		return err
-	}
-	defer response.Body.Close()
-	if response.StatusCode >= 400 {
+		request.Header.Set("Authorization", "Bearer "+token)
+		request.Header.Set("Content-Type", "application/json")
+		response, err := httpClient.Do(request)
+		if err != nil {
+			var timeout interface{ Timeout() bool }
+			timedOut := errors.As(err, &timeout) && timeout.Timeout()
+			if read && !timedOut && attempt < retries {
+				time.Sleep(backoff(attempt))
+				continue
+			}
+			if read {
+				return errors.New("the API did not respond")
+			}
+			return errors.New("the API did not respond, the change may or may not have been applied")
+		}
+		if response.StatusCode < 400 {
+			defer response.Body.Close()
+			if out == nil || response.StatusCode == http.StatusNoContent {
+				return nil
+			}
+			return json.NewDecoder(response.Body).Decode(out)
+		}
+		// A 429 means nothing ran, so even writes may retry. Other failures retry only for reads.
+		retryable := response.StatusCode == http.StatusTooManyRequests || (read && slices.Contains([]int{502, 503, 504}, response.StatusCode))
+		wait := retryAfter(response, attempt)
+		if retryable && attempt < retries && wait <= maxWait {
+			response.Body.Close()
+			time.Sleep(wait)
+			continue
+		}
 		// The upstream message is what lets the agent correct its next call.
 		detail, _ := io.ReadAll(io.LimitReader(response.Body, 500))
-		return fmt.Errorf("%s: %s", response.Status, detail)
+		response.Body.Close()
+		return fmt.Errorf("%s: %s", response.Status, redact(string(detail)))
 	}
-	if out == nil || response.StatusCode == http.StatusNoContent {
-		return nil
+}
+
+func retryAfter(response *http.Response, attempt int) time.Duration {
+	value := response.Header.Get("Retry-After")
+	if seconds, err := strconv.Atoi(value); err == nil {
+		return time.Duration(seconds) * time.Second
 	}
-	return json.NewDecoder(response.Body).Decode(out)
+	if at, err := http.ParseTime(value); err == nil {
+		return max(0, time.Until(at))
+	}
+	return backoff(attempt)
+}
+
+func backoff(attempt int) time.Duration {
+	return time.Duration(500<<attempt)*time.Millisecond + time.Duration(rand.IntN(250))*time.Millisecond
 }

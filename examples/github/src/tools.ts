@@ -15,13 +15,20 @@ type Issue = {
   body?: string | null;
 };
 
-const result = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }] });
+const MAX_RESULT = 10_000;
+
+const result = (value: unknown) => {
+  const json = JSON.stringify(value);
+  if (json.length <= MAX_RESULT) return { content: [{ type: "text" as const, text: json }] };
+  return failure(new ApiError(0, `The result is ${json.length} characters, over the ${MAX_RESULT} limit. Narrow the query or lower limit.`));
+};
 const failure = (error: unknown) => ({
   isError: true,
   content: [{ type: "text" as const, text: error instanceof ApiError ? error.message : "Request failed." }],
 });
 
-const repo = z.string().regex(/^[\w.-]+\/[\w.-]+$/).describe("owner/name");
+// Rejects "." and ".." segments, which would let a call escape the repository path.
+const repo = z.string().regex(/^(?!\.{1,2}\/)[\w.-]+\/(?!\.{1,2}$)[\w.-]+$/).describe("owner/name");
 
 const summary = (issue: Issue) => ({
   number: issue.number,
@@ -41,7 +48,7 @@ export function registerTools(server: McpServer): void {
       description: "Search issues and pull requests in one repository with GitHub search syntax.",
       inputSchema: z.object({
         repo,
-        query: z.string().default("").describe("Search terms, for example is:open label:bug"),
+        query: z.string().max(256).default("").describe("Search terms, for example is:open label:bug"),
         limit: z.number().int().min(1).max(50).default(10),
         page: z.number().int().min(1).default(1),
       }),
@@ -51,7 +58,7 @@ export function registerTools(server: McpServer): void {
     async ({ repo, query, limit, page }, ctx) => {
       try {
         const params = new URLSearchParams({ q: `repo:${repo} ${query}`.trim(), per_page: String(limit), page: String(page) });
-        const found = await api<{ total_count: number; items: Issue[] }>("GET", `search/issues?${params}`, undefined, ctx.http?.authInfo?.token);
+        const found = await api<{ total_count: number; items: Issue[] }>("GET", `search/issues?${params}`, ctx.http?.authInfo);
         return result({ total: found.total_count, issues: found.items.map(summary), next_page: page * limit < found.total_count ? page + 1 : null });
       } catch (error) {
         return failure(error);
@@ -69,7 +76,7 @@ export function registerTools(server: McpServer): void {
     },
     async ({ repo, number }, ctx) => {
       try {
-        const issue = await api<Issue>("GET", `repos/${repo}/issues/${number}`, undefined, ctx.http?.authInfo?.token);
+        const issue = await api<Issue>("GET", `repos/${repo}/issues/${number}`, ctx.http?.authInfo);
         const body = issue.body ?? "";
         return result({ ...summary(issue), body: body.length > 4000 ? `${body.slice(0, 4000)} [truncated]` : body });
       } catch (error) {
@@ -93,7 +100,7 @@ export function registerTools(server: McpServer): void {
     },
     async ({ repo, ...fields }, ctx) => {
       try {
-        const issue = await api<Issue>("POST", `repos/${repo}/issues`, fields, ctx.http?.authInfo?.token);
+        const issue = await api<Issue>("POST", `repos/${repo}/issues`, ctx.http?.authInfo, fields);
         return result({ number: issue.number, url: issue.html_url });
       } catch (error) {
         return failure(error);
@@ -111,7 +118,7 @@ export function registerTools(server: McpServer): void {
     },
     async ({ repo, number, body }, ctx) => {
       try {
-        const comment = await api<{ html_url: string }>("POST", `repos/${repo}/issues/${number}/comments`, { body }, ctx.http?.authInfo?.token);
+        const comment = await api<{ html_url: string }>("POST", `repos/${repo}/issues/${number}/comments`, ctx.http?.authInfo, { body });
         return result({ url: comment.html_url });
       } catch (error) {
         return failure(error);

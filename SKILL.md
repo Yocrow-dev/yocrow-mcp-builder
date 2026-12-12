@@ -9,7 +9,7 @@ metadata:
 
 # Yocrow Magic
 
-Build an MCP server that exposes a SaaS API to AI agents with the smallest correct surface. Follow the steps in order. Do not skip the check in step 6.
+Build an MCP server that exposes a SaaS API to AI agents with the smallest correct surface. Follow the steps in order. Do not skip the check in step 7.
 
 ## 1. Gather the facts
 
@@ -34,13 +34,17 @@ Read `reference/auth.md`. Use only the official SDK helpers it names. Never impl
 
 Rename the `saas` scope prefix to the product's name. Give each tool the scope of its access level. Then copy `templates/SCOPES.md` to the project root and fill it in: one row per tool, and the product's own words for each scope.
 
-## 5. Choose the transport
+## 5. Secure it
+
+Read `reference/security.md` and apply every rule marked "Tools". The templates already handle token exchange, rate limits, retries, result size and error redaction. Keep them.
+
+## 6. Choose the transport
 
 Read `reference/transports.md`. The templates use stdio by default and stateless Streamable HTTP when `MCP_TRANSPORT=http`.
 
-## 6. Verify
+## 7. Verify
 
-Run the check and fix every failure until it passes:
+Run the check and fix every failure and warning until it passes:
 
 ```sh
 npm --prefix <skill>/scripts install
@@ -55,7 +59,7 @@ npx @modelcontextprotocol/inspector --cli http://127.0.0.1:3000/mcp --transport 
 
 See `examples/github` for a finished server built this way.
 
-## 7. Report
+## 8. Report
 
 End with a short report:
 

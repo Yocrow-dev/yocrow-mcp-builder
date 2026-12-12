@@ -23,6 +23,9 @@ func withOAuth(ctx context.Context, mux *http.ServeMux, mcpHandler http.Handler)
 	if resource == "" || jwksURL == "" {
 		return fmt.Errorf("OAuth needs OAUTH_JWKS_URL and MCP_RESOURCE_URL")
 	}
+	if !exchangeConfigured {
+		return fmt.Errorf("OAuth needs OAUTH_TOKEN_URL, OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET and SAAS_API_AUDIENCE for the token exchange")
+	}
 	keys, err := keyfunc.NewDefaultCtx(ctx, []string{jwksURL})
 	if err != nil {
 		return err
@@ -52,6 +55,14 @@ func withOAuth(ctx context.Context, mux *http.ServeMux, mcpHandler http.Handler)
 	}))
 	mux.Handle("/mcp", auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{ResourceMetadataURL: metadataURL})(mcpHandler))
 	return nil
+}
+
+// callerID identifies the caller for rate limiting: the token's subject, or "local" without OAuth.
+func callerID(req *mcp.CallToolRequest) string {
+	if req == nil || req.Extra == nil || req.Extra.TokenInfo == nil || req.Extra.TokenInfo.UserID == "" {
+		return "local"
+	}
+	return req.Extra.TokenInfo.UserID
 }
 
 // callerToken returns the caller's OAuth access token, or "" when OAuth is off.

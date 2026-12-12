@@ -23,6 +23,7 @@ Yocrow Magic builds the server the way we run 40 of them in Yocrow:
 - **Clear permissions.** Every tool is read, write or full access, so assistants ask before changing data and users grant only what they need.
 - **Official MCP.** Built on the official SDKs and the latest specification, 2026-07-28.
 - **Secure sign-in.** API keys or OAuth 2.1, using the SDKs' own security helpers. Nothing hand-rolled.
+- **Secure by default.** Rate limits per user, safe retries, no token passthrough, input limits, result size limits and secret redaction are built in, following the official MCP security guidance.
 
 ## What it does
 

@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: ["/scripts", "/templates/typescript", "/examples/github"]
+    schedule: { interval: weekly }
+  - package-ecosystem: pip
+    directory: /templates/python
+    schedule: { interval: weekly }
+  - package-ecosystem: gomod
+    directory: /templates/go
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
