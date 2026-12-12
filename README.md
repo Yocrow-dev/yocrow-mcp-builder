@@ -22,14 +22,14 @@ Yocrow Magic builds the server the way we run 40 of them in Yocrow:
 - **Short descriptions.** Hard limits on every tool and input, enforced by a check.
 - **Clear permissions.** Every tool is read, write or full access, so assistants ask before changing data and users grant only what they need.
 - **Official MCP.** Built on the official SDKs and the latest specification, 2026-07-28.
-- **Secure sign-in.** API keys or OAuth, using the SDKs' own security helpers. Nothing hand-rolled.
+- **Secure sign-in.** API keys or OAuth 2.1, using the SDKs' own security helpers. Nothing hand-rolled.
 
 ## What it does
 
 1. Reads your codebase, API spec or docs, and asks only what it cannot find.
 2. Proposes the tools, each with its access level, for you to approve.
 3. Writes the server in TypeScript, Python or Go, matching your codebase.
-4. Adds sign-in and a permission check on every tool.
+4. Adds sign-in, API keys or OAuth 2.1, and a permission check on every tool.
 5. Writes `SCOPES.md` for your docs.
 6. Runs the check and fixes anything that fails.
 7. Hands you a report.

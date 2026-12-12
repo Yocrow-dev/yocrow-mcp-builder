@@ -16,7 +16,7 @@ Build an MCP server that exposes a SaaS API to AI agents with the smallest corre
 Find these before writing code. Read the codebase, the OpenAPI spec, the public API docs or an existing SDK. Ask the user only for what you cannot find.
 
 - The 5 to 10 tasks users most want an agent to do. Ask if unclear.
-- How the API authenticates: OAuth 2 or API key.
+- How the API authenticates: OAuth 2.1 or API key.
 - Where the server runs: on the user's computer (stdio) or hosted (Streamable HTTP).
 - The language. Use the language of the product's backend or official SDK. If there is no signal, use TypeScript. First-class templates exist for TypeScript, Python and Go.
 
