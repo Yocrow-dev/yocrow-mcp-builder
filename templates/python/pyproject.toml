@@ -2,7 +2,7 @@
 name = "saas-mcp-server"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["mcp>=2.3,<3", "httpx2>=2.10"]
+dependencies = ["mcp>=2.3,<3", "httpx2>=2.18.1"]
 
 [project.scripts]
 saas-mcp-server = "saas_mcp.server:main"
