@@ -10,6 +10,7 @@ import {
   verifyBearerToken,
 } from "@modelcontextprotocol/server";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { SCOPES } from "./scopes.ts";
 
 const issuer = process.env.OAUTH_ISSUER ?? "";
 
@@ -21,8 +22,7 @@ function settings() {
   const resourceUrl = process.env.MCP_RESOURCE_URL;
   if (!jwksUrl || !resourceUrl) throw new Error("OAuth needs OAUTH_JWKS_URL and MCP_RESOURCE_URL.");
   const resource = new URL(resourceUrl);
-  const scopes = (process.env.OAUTH_SCOPES ?? "").split(" ").filter(Boolean);
-  return { resource, scopes, jwks: createRemoteJWKSet(new URL(jwksUrl)), metadataUrl: getOAuthProtectedResourceMetadataUrl(resource) };
+  return { resource, jwks: createRemoteJWKSet(new URL(jwksUrl)), metadataUrl: getOAuthProtectedResourceMetadataUrl(resource) };
 }
 
 const config = oauthEnabled ? settings() : undefined;
@@ -52,7 +52,7 @@ export function isMetadataRequest(req: IncomingMessage): boolean {
 export function sendMetadata(res: ServerResponse): void {
   const metadata = buildOAuthProtectedResourceMetadata({
     resourceServerUrl: config!.resource,
-    scopesSupported: config!.scopes,
+    scopesSupported: Object.values(SCOPES),
     oauthMetadata: { issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, response_types_supported: ["code"] },
   });
   res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(metadata));
@@ -64,11 +64,10 @@ export async function authenticate(req: IncomingMessage, res: ServerResponse): P
     return await verifyBearerToken(req.headers.authorization, {
       verifier,
       expectedResource: config!.resource,
-      requiredScopes: config!.scopes,
       resourceMetadataUrl: config!.metadataUrl,
     });
   } catch (error) {
-    await send(res, bearerAuthChallengeResponse(error, { requiredScopes: config!.scopes, resourceMetadataUrl: config!.metadataUrl }));
+    await send(res, bearerAuthChallengeResponse(error, { resourceMetadataUrl: config!.metadataUrl }));
     return undefined;
   }
 }

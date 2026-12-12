@@ -27,7 +27,6 @@ func withOAuth(ctx context.Context, mux *http.ServeMux, mcpHandler http.Handler)
 	if err != nil {
 		return err
 	}
-	scopes := strings.Fields(os.Getenv("OAUTH_SCOPES"))
 	metadataPath := "/.well-known/oauth-protected-resource/mcp"
 	metadataURL := strings.TrimSuffix(resource, "/mcp") + metadataPath
 
@@ -49,9 +48,9 @@ func withOAuth(ctx context.Context, mux *http.ServeMux, mcpHandler http.Handler)
 	mux.Handle(metadataPath, auth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{
 		Resource:             resource,
 		AuthorizationServers: []string{oauthIssuer},
-		ScopesSupported:      scopes,
+		ScopesSupported:      []string{scopes["read"], scopes["write"], scopes["full"]},
 	}))
-	mux.Handle("/mcp", auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{ResourceMetadataURL: metadataURL, Scopes: scopes})(mcpHandler))
+	mux.Handle("/mcp", auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{ResourceMetadataURL: metadataURL})(mcpHandler))
 	return nil
 }
 

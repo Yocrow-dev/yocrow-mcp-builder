@@ -5,6 +5,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from .api import api
+from .scopes import require
 
 
 def compact(item: dict[str, Any]) -> dict[str, Any]:
@@ -22,6 +23,7 @@ def register_tools(server: MCPServer) -> None:
         limit: Annotated[int, Field(ge=1, le=50)] = 10,
         cursor: Annotated[str | None, Field(description="next_cursor from the previous page")] = None,
     ) -> dict[str, Any]:
+        require("read")
         params = {"q": query, "limit": limit} | ({"cursor": cursor} if cursor else {})
         page = await api("GET", "items", params=params)
         return {"items": [compact(item) for item in page["data"]], "next_cursor": page.get("next_cursor")}
@@ -36,4 +38,5 @@ def register_tools(server: MCPServer) -> None:
         name: Annotated[str, Field(min_length=1, max_length=200)],
         body: Annotated[str | None, Field(max_length=10_000)] = None,
     ) -> dict[str, Any]:
+        require("write")
         return compact(await api("POST", "items", body={"name": name, "body": body}))

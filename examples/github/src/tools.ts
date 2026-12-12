@@ -1,6 +1,7 @@
-import type { McpServer } from "@modelcontextprotocol/server";
+import { type McpServer, requireScopes } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { api, ApiError } from "./api.ts";
+import { SCOPES } from "./scopes.ts";
 
 type Issue = {
   number: number;
@@ -45,6 +46,7 @@ export function registerTools(server: McpServer): void {
         page: z.number().int().min(1).default(1),
       }),
       annotations: { readOnlyHint: true, openWorldHint: true },
+      scopeChallenge: requireScopes(SCOPES.read),
     },
     async ({ repo, query, limit, page }, ctx) => {
       try {
@@ -63,6 +65,7 @@ export function registerTools(server: McpServer): void {
       description: "Get one issue with its body, truncated to 4,000 characters.",
       inputSchema: z.object({ repo, number: z.number().int().min(1) }),
       annotations: { readOnlyHint: true, openWorldHint: true },
+      scopeChallenge: requireScopes(SCOPES.read),
     },
     async ({ repo, number }, ctx) => {
       try {
@@ -86,6 +89,7 @@ export function registerTools(server: McpServer): void {
         labels: z.array(z.string()).max(10).optional(),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      scopeChallenge: requireScopes(SCOPES.write),
     },
     async ({ repo, ...fields }, ctx) => {
       try {
@@ -103,6 +107,7 @@ export function registerTools(server: McpServer): void {
       description: "Add a comment to an issue or pull request. Returns the comment URL.",
       inputSchema: z.object({ repo, number: z.number().int().min(1), body: z.string().min(1).max(65_536) }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      scopeChallenge: requireScopes(SCOPES.write),
     },
     async ({ repo, number, body }, ctx) => {
       try {

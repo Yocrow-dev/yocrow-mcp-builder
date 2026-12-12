@@ -34,15 +34,16 @@ Every tool definition is sent to the model on every turn. Each extra tool and wo
 - Keep a single result under about 10,000 characters. Truncate long text fields and say so.
 - On failure return the upstream status and message, so the agent can correct its call.
 
-## Annotations
+## Access levels
 
-Set these on every tool. Clients use them to decide which calls need the user's approval.
+Give every tool exactly one level. The level sets its annotations and its OAuth scope.
 
-| Annotation | Set it to |
-| --- | --- |
-| `readOnlyHint` | `true` when the tool changes nothing |
-| `destructiveHint` | write tools only: `true` when it deletes or overwrites data |
-| `idempotentHint` | write tools only: `true` when repeating the call has no further effect |
-| `openWorldHint` | `true` when it talks to an external service, which is the normal case |
+| Level | The tool | Annotations | Scope |
+| --- | --- | --- | --- |
+| Read | Changes nothing | `readOnlyHint: true` | `<product>:read` |
+| Write | Creates or updates | `readOnlyHint: false`, `destructiveHint: false` | `<product>:write` |
+| Full access | Deletes, overwrites or changes settings | `readOnlyHint: false`, `destructiveHint: true` | `<product>:admin` |
 
-Never combine reads and writes in one tool. A tool that reads and may also change data is a write tool.
+- Never combine levels in one tool. A tool that reads and may also change data is a write tool.
+- Also set `idempotentHint: true` on write tools when repeating the call has no further effect, and `openWorldHint: true` when the tool reaches an external service.
+- Name tools so the verb matches the level. The check fails a `delete_` tool that is not full access, and a `create_` or `update_` tool marked read.

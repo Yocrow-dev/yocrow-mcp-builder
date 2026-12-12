@@ -42,7 +42,6 @@ def auth_options() -> dict:
     settings = AuthSettings(
         issuer_url=ISSUER,
         resource_server_url=os.environ["MCP_RESOURCE_URL"],
-        required_scopes=os.environ.get("OAUTH_SCOPES", "").split() or None,
         validate_token_resource=True,
     )
     return {"auth": settings, "token_verifier": JwtVerifier()}

@@ -42,6 +42,9 @@ func registerTools(server *mcp.Server) {
 		Description: "Search items by text. Returns up to `limit` matches, newest first.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, SearchOutput, error) {
+		if err := requireScope(req, "read"); err != nil {
+			return nil, SearchOutput{}, err
+		}
 		limit := in.Limit
 		if limit < 1 || limit > 50 {
 			limit = 10
@@ -63,6 +66,9 @@ func registerTools(server *mcp.Server) {
 		Description: "Create an item. Returns the new item.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &notDestructive},
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in CreateInput) (*mcp.CallToolResult, Item, error) {
+		if err := requireScope(req, "write"); err != nil {
+			return nil, Item{}, err
+		}
 		var item Item
 		err := call(ctx, callerToken(req), http.MethodPost, "items", nil, in, &item)
 		return nil, item, err

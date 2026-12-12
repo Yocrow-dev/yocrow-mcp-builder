@@ -1,6 +1,7 @@
-import type { McpServer } from "@modelcontextprotocol/server";
+import { type McpServer, requireScopes } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { api, ApiError } from "./api.ts";
+import { SCOPES } from "./scopes.ts";
 
 type Item = { id: string; name: string; status: string; url: string; updated_at: string };
 
@@ -24,6 +25,7 @@ export function registerTools(server: McpServer): void {
         cursor: z.string().optional().describe("next_cursor from the previous page"),
       }),
       annotations: { readOnlyHint: true, openWorldHint: true },
+      scopeChallenge: requireScopes(SCOPES.read),
     },
     async ({ query, limit, cursor }, ctx) => {
       try {
@@ -45,6 +47,7 @@ export function registerTools(server: McpServer): void {
         body: z.string().max(10_000).optional(),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      scopeChallenge: requireScopes(SCOPES.write),
     },
     async (input, ctx) => {
       try {

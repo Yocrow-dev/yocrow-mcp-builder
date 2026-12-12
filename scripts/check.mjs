@@ -35,6 +35,10 @@ if (tools.length > LIMITS.tools) errors.push(`${tools.length} tools. Merge them 
 else if (tools.length > LIMITS.toolsWarn) warnings.push(`${tools.length} tools. Ten or fewer is easier for agents to choose from.`);
 if (listBytes > LIMITS.listBytes) errors.push(`The tool list is ${listBytes} bytes. Keep it under ${LIMITS.listBytes}.`);
 
+const WRITE_VERB = /^(create|add|update|edit|set|send|post|move|assign|merge|close|open|archive|invite|upload|comment|publish|start|stop|run)_/;
+const DESTRUCTIVE_VERB = /^(delete|remove|destroy|purge|drop|erase|revoke|overwrite|replace|reset|wipe)_/;
+const level = (tool) => (tool.annotations?.readOnlyHint === true ? "read" : tool.annotations?.destructiveHint === true ? "full" : "write");
+
 const names = new Set();
 for (const tool of tools) {
   const at = (message) => `${tool.name}: ${message}`;
@@ -50,6 +54,8 @@ for (const tool of tools) {
   if (typeof notes.readOnlyHint !== "boolean") errors.push(at("set annotations.readOnlyHint."));
   if (notes.readOnlyHint === false && typeof notes.destructiveHint !== "boolean") errors.push(at("write tool: set annotations.destructiveHint."));
   if (notes.readOnlyHint === true && notes.destructiveHint === true) errors.push(at("readOnlyHint and destructiveHint are both true."));
+  if (notes.readOnlyHint === true && (WRITE_VERB.test(tool.name) || DESTRUCTIVE_VERB.test(tool.name))) errors.push(at("the name says it changes data, but it is marked read-only."));
+  if (DESTRUCTIVE_VERB.test(tool.name) && notes.destructiveHint !== true) errors.push(at("the name says it deletes or overwrites data. Mark it full access with destructiveHint: true."));
 
   const schema = tool.inputSchema ?? {};
   if (schema.type !== "object") errors.push(at("inputSchema must be an object schema."));
@@ -64,8 +70,11 @@ for (const tool of tools) {
 
 const report = {
   tools: tools.length,
-  readTools: tools.filter((tool) => tool.annotations?.readOnlyHint === true).length,
-  writeTools: tools.filter((tool) => tool.annotations?.readOnlyHint === false).length,
+  levels: {
+    read: tools.filter((tool) => level(tool) === "read").map((tool) => tool.name),
+    write: tools.filter((tool) => level(tool) === "write").map((tool) => tool.name),
+    full: tools.filter((tool) => level(tool) === "full").map((tool) => tool.name),
+  },
   listBytes,
   errors,
   warnings,
@@ -74,7 +83,8 @@ const report = {
 
 if (json) console.log(JSON.stringify(report, null, 2));
 else {
-  console.log(`Tools ${report.tools} (${report.readTools} read, ${report.writeTools} write), tool list ${listBytes} bytes`);
+  const { read, write, full } = report.levels;
+  console.log(`Tools ${report.tools}: ${read.length} read, ${write.length} write, ${full.length} full access. Tool list ${listBytes} bytes.`);
   for (const error of errors) console.log(`FAIL  ${error}`);
   for (const warning of warnings) console.log(`WARN  ${warning}`);
   console.log(report.passed ? "PASS" : "FAILED");

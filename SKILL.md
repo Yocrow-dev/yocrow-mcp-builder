@@ -22,7 +22,7 @@ Find these before writing code. Read the codebase, the OpenAPI spec, the public 
 
 ## 2. Design the tools
 
-Read `reference/tool-design.md` and apply every rule. Write the tool list as a table of name, purpose, inputs and read or write, and confirm it with the user before step 3.
+Read `reference/tool-design.md` and apply every rule. Write the tool list as a table of name, purpose, inputs and access level (read, write or full access), and confirm it with the user before step 3.
 
 ## 3. Start from the template
 
@@ -31,6 +31,8 @@ Copy `templates/<language>/` into the project. It already provides the transport
 ## 4. Add authentication
 
 Read `reference/auth.md`. Use only the official SDK helpers it names. Never implement OAuth flows or token parsing yourself.
+
+Rename the `saas` scope prefix to the product's name. Give each tool the scope of its access level. Then copy `templates/SCOPES.md` to the project root and fill it in: one row per tool, and the product's own words for each scope.
 
 ## 5. Choose the transport
 
@@ -57,7 +59,8 @@ See `examples/github` for a finished server built this way.
 
 End with a short report:
 
-- the tools, each marked read or write
+- the tools, each with its access level
+- the scopes and their descriptions, to register in the authorization server, and the path to `SCOPES.md`
 - the check result: tool count, list size, warnings
 - what the user must still provide, such as credentials or a deployment target
 - how to add the server to an editor, using the snippet in `reference/transports.md`

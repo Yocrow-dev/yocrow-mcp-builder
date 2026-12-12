@@ -1,6 +1,6 @@
 # GitHub example
 
-Built with Yocrow Magic from the TypeScript template. Four tools: `search_issues`, `get_issue`, `create_issue` and `comment_on_issue`.
+Built with Yocrow Magic from the TypeScript template. Four tools, two read and two write. See [SCOPES.md](SCOPES.md) for what each permission allows.
 
 ```sh
 npm install

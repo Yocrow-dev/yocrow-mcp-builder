@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/yocrow.svg" alt="Yocrow" width="240">
+</p>
+
 # Yocrow Magic
 
 Yocrow Magic is an agent skill that builds an MCP server for your product. MCP is the standard way AI assistants such as Claude, Cursor and Kiro use other software. Install the skill, then ask your AI assistant:
@@ -8,15 +12,35 @@ Use Yocrow Magic and create an MCP server for my SaaS.
 
 The assistant reads your API, proposes the tools, writes the server and checks it before handing it over.
 
-## Why it matters
+## Why use Yocrow Magic
 
-AI assistants read every tool description on every request. Servers with dozens of tools and long descriptions cost more and pick the wrong tool more often. Yocrow Magic keeps your server small and correct:
+An AI assistant reads every tool your server offers on every request. Most MCP servers copy their API one endpoint at a time, so they ship dozens of tools with long descriptions. That makes every request slower and more expensive, and the assistant picks the wrong tool more often.
 
-- **Few, task-shaped tools.** One tool per job a user wants done, not one per API endpoint.
-- **Short descriptions.** Length limits on every tool and input.
-- **Safe by default.** Every tool is marked read or write, so assistants can ask before changing data.
-- **Official MCP.** Uses the official SDKs and the latest specification, 2026-07-28.
-- **Checked.** A built-in check fails the build if a rule is broken.
+Yocrow Magic builds the server the way we run 40 of them in Yocrow:
+
+- **Few, task-shaped tools.** One tool per job a user wants done, not one per endpoint.
+- **Short descriptions.** Hard limits on every tool and input, enforced by a check.
+- **Clear permissions.** Every tool is read, write or full access, so assistants ask before changing data and users grant only what they need.
+- **Official MCP.** Built on the official SDKs and the latest specification, 2026-07-28.
+- **Secure sign-in.** API keys or OAuth, using the SDKs' own security helpers. Nothing hand-rolled.
+
+## What it does
+
+1. Reads your codebase, API spec or docs, and asks only what it cannot find.
+2. Proposes the tools, each with its access level, for you to approve.
+3. Writes the server in TypeScript, Python or Go, matching your codebase.
+4. Adds sign-in and a permission check on every tool.
+5. Writes `SCOPES.md` for your docs.
+6. Runs the check and fixes anything that fails.
+7. Hands you a report.
+
+## What you get
+
+- An MCP server that runs locally over stdio, or hosted over HTTP.
+- A `SCOPES.md` page for your docs, listing every tool with its access level: read, write or full access. It also gives the scope descriptions to add to your sign-in provider, so users see clearly what they are allowing.
+- A report with the tools, the check result and anything left for you to set up.
+
+See [examples/github](examples/github) for a server built with the skill.
 
 ## Install
 
@@ -31,15 +55,6 @@ Copy this repository into your assistant's skills folder:
 ```sh
 git clone https://github.com/Yocrow-dev/yocrow-mcp-builder ~/.claude/skills/yocrow-mcp-builder
 ```
-
-## What you get
-
-- An MCP server in TypeScript, Python or Go, matching your codebase.
-- Local use over stdio, or hosting over HTTP.
-- API key or OAuth sign-in, using the SDKs' own security helpers.
-- A report listing the tools, the check result and anything left for you to set up.
-
-See [examples/github](examples/github) for a server built with the skill.
 
 ## Check any MCP server
 
