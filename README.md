@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/yocrow.svg" alt="Yocrow" width="420">
+  <img src="assets/yocrow.svg" alt="Yocrow" width="300">
 </p>
 
 <p align="center">
