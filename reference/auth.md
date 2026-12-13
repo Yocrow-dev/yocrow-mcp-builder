@@ -49,6 +49,8 @@ The templates then:
 3. Check each token's signature, issuer, audience and expiry, then each tool's scope.
 4. Exchange the verified token for an API token with OAuth 2.0 Token Exchange (RFC 8693), cache it until it expires, and call the API with it. Each user still acts with their own access.
 
+The authorization server must support RFC 8693 token exchange. Keycloak does, and `scripts/test-oauth.mjs` tests all three templates against it. Check your provider's documentation before relying on it.
+
 If the MCP server runs inside the product, replace the `credential` function in the `upstream` file with a call to the product's service layer, passing the verified user ID. Do not forward the MCP token instead.
 
 | Language | Where | SDK helpers used |

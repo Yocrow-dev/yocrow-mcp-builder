@@ -2,6 +2,11 @@
   <img src="assets/yocrow.svg" alt="Yocrow" width="240">
 </p>
 
+<p align="center">
+  <a href="https://github.com/Yocrow-dev/yocrow-mcp-builder/actions/workflows/test.yml"><img src="https://github.com/Yocrow-dev/yocrow-mcp-builder/actions/workflows/test.yml/badge.svg" alt="Test"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="Apache 2.0"></a>
+</p>
+
 # Yocrow Magic
 
 Yocrow Magic is an agent skill that builds an MCP server for your product. MCP is the standard way AI assistants such as Claude, Cursor and Kiro use other software. Install the skill, then ask your AI assistant:
@@ -55,6 +60,19 @@ Copy this repository into your assistant's skills folder:
 
 ```sh
 git clone https://github.com/Yocrow-dev/yocrow-mcp-builder ~/.claude/skills/yocrow-mcp-builder
+```
+
+## Tested
+
+Every change runs in CI:
+
+- The check, against all three templates and the GitHub example.
+- An OAuth 2.1 test against a real [Keycloak](https://www.keycloak.org) server. It proves that each template rejects missing, forged and wrong-audience tokens, enforces each tool's permission, and exchanges the user's token instead of passing it on to your API.
+
+Run the OAuth test yourself with Docker and Node.js 24:
+
+```sh
+node scripts/test-oauth.mjs
 ```
 
 ## Check any MCP server
