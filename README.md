@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/yocrow.svg" alt="Yocrow" width="240">
+  <img src="assets/yocrow.svg" alt="Yocrow" width="420">
 </p>
 
 <p align="center">
@@ -90,6 +90,6 @@ Apache 2.0. See [LICENSE](LICENSE).
 
 ## About Yocrow
 
-[Yocrow](https://yocrow.dev) connects your AI assistant to 40 products, such as GitHub, Linear, Notion and Supabase, through one connection. Calls run on your computer, so your data never reaches our servers. [Try it for free](https://yocrow.dev/signup).
+[Yocrow](https://yocrow.dev?ref=yocrow-magic) connects your AI assistant to 40 products, such as GitHub, Linear, Notion and Supabase, through one connection. Calls run on your computer, so your data never reaches our servers. [Try it for free](https://yocrow.dev/signup?ref=yocrow-magic).
 
-Yocrow is built by a team of three. [Sponsor us](https://docs.yocrow.dev/sponsors) to help us spend more time building it.
+Yocrow is built by a team of three. [Sponsor us](https://docs.yocrow.dev/sponsors?ref=yocrow-magic) to help us spend more time building it.

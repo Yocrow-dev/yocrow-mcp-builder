@@ -1,14 +1,24 @@
+# One grouped pull request per ecosystem per week, so at most four a week.
 version: 2
 updates:
   - package-ecosystem: npm
     directories: ["/scripts", "/templates/typescript", "/examples/github"]
     schedule: { interval: weekly }
+    groups: { npm: { patterns: ["*"] } }
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: pip
     directory: /templates/python
     schedule: { interval: weekly }
+    groups: { pip: { patterns: ["*"] } }
   - package-ecosystem: gomod
     directory: /templates/go
     schedule: { interval: weekly }
+    groups: { gomod: { patterns: ["*"] } }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    groups: { actions: { patterns: ["*"] } }
