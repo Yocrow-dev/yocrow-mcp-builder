@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Tests the templates' OAuth 2.1 support against a real Keycloak server in Docker.
+// Tests the templates' OAuth 2.1 support and delete confirmation against a real Keycloak server in Docker.
 // Usage: node scripts/test-oauth.mjs [typescript] [python] [go] [--keep]
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
@@ -89,19 +89,28 @@ async function form(url, fields, basic) {
 const userToken = async (client, scope) =>
   (await form(`${ISSUER}/protocol/openid-connect/token`, { grant_type: "password", client_id: client, username: "alice", password: "alice", scope })).access_token;
 
-// Stands in for the SaaS API and records the token each request carried.
+// Stands in for the SaaS API, records the token each request carried and counts deletes.
 let lastUpstream;
+let deletes = 0;
 function startApi() {
+  const item = { id: "1", name: "Item", status: "open", url: "https://example.com/1", updated_at: "2026-01-01T00:00:00Z" };
   const server = createServer((req, res) => {
     lastUpstream = (req.headers.authorization ?? "").replace(/^Bearer /, "");
     req.resume();
+    if (req.method === "DELETE") {
+      deletes++;
+      res.writeHead(204).end();
+      return;
+    }
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ data: [{ id: "1", name: "Item", status: "open", url: "https://example.com/1", updated_at: "2026-01-01T00:00:00Z" }], next_cursor: null }));
+    res.end(JSON.stringify(req.method === "POST" ? item : { data: [item], next_cursor: null }));
   });
   return new Promise((resolve) => server.listen(API_PORT, "127.0.0.1", () => resolve(server)));
 }
 
-async function rpc(token, name, args) {
+// One 2026-07-28 tools/call. `retry` carries inputResponses and requestState when answering an input request.
+let nextId = 1;
+async function rpc(token, name, args, { capabilities = {}, ...retry } = {}) {
   const response = await fetch(MCP, {
     method: "POST",
     headers: {
@@ -110,8 +119,11 @@ async function rpc(token, name, args) {
       ...(token ? { authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify({
-      jsonrpc: "2.0", id: 1, method: "tools/call",
-      params: { name, arguments: args, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}, "io.modelcontextprotocol/clientInfo": { name: "test-oauth", version: "1" } } },
+      jsonrpc: "2.0", id: nextId++, method: "tools/call",
+      params: {
+        name, arguments: args, ...retry,
+        _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": capabilities, "io.modelcontextprotocol/clientInfo": { name: "test-oauth", version: "1" } },
+      },
     }),
   });
   const text = await response.text();
@@ -171,6 +183,32 @@ async function testLanguage(language, tokens) {
 
     const write = await rpc(tokens.write, "create_item", { name: "x" });
     check("Runs a write tool with a write token", !isError(write), `HTTP ${write.status}`);
+
+    const target = { id: "1", confirm: true };
+    const refused = await rpc(tokens.write, "delete_item", target);
+    check("Refuses a full access tool with a write token", isError(refused) && (refused.status === 403 || JSON.stringify(refused.body).includes("saas:admin")), `HTTP ${refused.status}`);
+
+    deletes = 0;
+    const confirmed = await rpc(tokens.admin, "delete_item", target);
+    check("Deletes with an admin token and confirm: true when the client cannot ask", confirmed.body.result?.structuredContent?.deleted === true && deletes === 1, JSON.stringify(confirmed.body).slice(0, 200));
+
+    // With form elicitation, the user answers. The agent's confirm: true must not be enough.
+    const form = { elicitation: { form: {} } };
+    deletes = 0;
+    const asked = await rpc(tokens.admin, "delete_item", target, { capabilities: form });
+    // The server assigns the key of each input request.
+    const [[key, question] = []] = Object.entries(asked.body.result?.inputRequests ?? {});
+    check("Asks the user before deleting, even with confirm: true", asked.body.result?.resultType === "input_required" && question?.method === "elicitation/create" && deletes === 0, JSON.stringify(asked.body).slice(0, 200));
+
+    const answer = (response) => rpc(tokens.admin, "delete_item", target, {
+      capabilities: form, inputResponses: { [key]: response },
+      ...(asked.body.result?.requestState && { requestState: asked.body.result.requestState }),
+    });
+    const declined = await answer({ action: "decline" });
+    check("Deletes nothing when the user declines", declined.body.result?.structuredContent?.deleted === false && deletes === 0, JSON.stringify(declined.body).slice(0, 200));
+
+    const accepted = await answer({ action: "accept", content: { confirm: true } });
+    check("Deletes when the user accepts", accepted.body.result?.structuredContent?.deleted === true && deletes === 1, JSON.stringify(accepted.body).slice(0, 200));
   } catch (error) {
     record(language, "Server started", false, error.message);
   } finally {
@@ -186,6 +224,7 @@ try {
   const tokens = {
     read: await userToken("agent", "saas:read"),
     write: await userToken("agent", "saas:read saas:write"),
+    admin: await userToken("agent", "saas:read saas:write saas:admin"),
     otherApp: await userToken("other-app", "saas:read"),
   };
   for (const language of selected) {

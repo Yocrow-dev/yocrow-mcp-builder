@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -35,6 +36,25 @@ type CreateInput struct {
 	Body string `json:"body,omitempty"`
 }
 
+type DeleteInput struct {
+	ID      string `json:"id" jsonschema:"The item's id"`
+	Confirm bool   `json:"confirm,omitempty" jsonschema:"Set to true only after the user agrees"`
+}
+
+type DeleteOutput struct {
+	ID      string `json:"id"`
+	Deleted bool   `json:"deleted"`
+}
+
+// itemID keeps "/" and "." out of IDs, because they go into URL paths.
+const itemID = `^[A-Za-z0-9_-]{1,100}$`
+
+var confirmation = &jsonschema.Schema{
+	Type:       "object",
+	Properties: map[string]*jsonschema.Schema{"confirm": {Type: "boolean", Title: "Delete permanently"}},
+	Required:   []string{"confirm"},
+}
+
 // schemaFor infers the input schema of T, then applies limits by property name.
 func schemaFor[T any](limits map[string]func(*jsonschema.Schema)) *jsonschema.Schema {
 	schema, err := jsonschema.For[T](nil)
@@ -55,13 +75,24 @@ func between(low, high float64) func(*jsonschema.Schema) {
 	return func(s *jsonschema.Schema) { s.Minimum, s.Maximum = &low, &high }
 }
 
+func pattern(expr string) func(*jsonschema.Schema) {
+	return func(s *jsonschema.Schema) { s.Pattern = expr }
+}
+
+// canAskUser reports whether the client can show the user a form.
+// A form reaches the user directly, so the model cannot confirm on their behalf.
+func canAskUser(req *mcp.CallToolRequest) bool {
+	caps := req.ClientCapabilities()
+	return caps != nil && caps.Elicitation != nil && (caps.Elicitation.Form != nil || caps.Elicitation.URL == nil)
+}
+
 func registerTools(server *mcp.Server) {
-	notDestructive := false
+	yes, no := true, false
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "search_items",
 		Description: "Search items by text. Returns up to `limit` matches, newest first.",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &yes},
 		InputSchema: schemaFor[SearchInput](map[string]func(*jsonschema.Schema){
 			"query": maxLength(200), "cursor": maxLength(500), "limit": between(1, 50),
 		}),
@@ -91,7 +122,7 @@ func registerTools(server *mcp.Server) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "create_item",
 		Description: "Create an item. Returns the new item.",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &notDestructive},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &no, OpenWorldHint: &yes},
 		InputSchema: schemaFor[CreateInput](map[string]func(*jsonschema.Schema){
 			"name": maxLength(200), "body": maxLength(10_000),
 		}),
@@ -104,5 +135,34 @@ func registerTools(server *mcp.Server) {
 			return nil, Item{}, err
 		}
 		return nil, item, capped(item)
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "delete_item",
+		Description: "Delete an item permanently. The user confirms first.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &yes, IdempotentHint: true, OpenWorldHint: &yes},
+		InputSchema: schemaFor[DeleteInput](map[string]func(*jsonschema.Schema){"id": pattern(itemID)}),
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in DeleteInput) (*mcp.CallToolResult, DeleteOutput, error) {
+		if err := requireScope(req, "full"); err != nil {
+			return nil, DeleteOutput{}, err
+		}
+		if canAskUser(req) {
+			answer, ok := req.Params.InputResponses["confirm"].(*mcp.ElicitResult)
+			if !ok || answer == nil {
+				return &mcp.CallToolResult{InputRequests: mcp.InputRequestMap{"confirm": &mcp.ElicitParams{
+					Message:         "Delete item " + in.ID + "? This cannot be undone.",
+					RequestedSchema: confirmation,
+				}}}, DeleteOutput{}, nil
+			}
+			if answer.Action != "accept" || answer.Content["confirm"] != true {
+				return nil, DeleteOutput{ID: in.ID}, nil
+			}
+		} else if !in.Confirm {
+			return nil, DeleteOutput{}, errors.New("ask the user to confirm, then call again with confirm: true")
+		}
+		if err := call(ctx, req, http.MethodDelete, "items/"+url.PathEscape(in.ID), nil, nil, nil); err != nil {
+			return nil, DeleteOutput{}, err
+		}
+		return nil, DeleteOutput{ID: in.ID, Deleted: true}, nil
 	})
 }

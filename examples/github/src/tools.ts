@@ -17,20 +17,32 @@ type Issue = {
 
 const MAX_RESULT = 10_000;
 
-const result = (value: unknown) => {
-  const json = JSON.stringify(value);
-  if (json.length <= MAX_RESULT) return { content: [{ type: "text" as const, text: json }] };
-  return failure(new ApiError(0, `The result is ${json.length} characters, over the ${MAX_RESULT} limit. Narrow the query or lower limit.`));
+// The SDK adds the same JSON as text for clients that read only text.
+const result = <T extends Record<string, unknown>>(value: T) => {
+  const size = JSON.stringify(value).length;
+  if (size > MAX_RESULT) return failure(new ApiError(0, `The result is ${size} characters, over the ${MAX_RESULT} limit. Narrow the query or lower limit.`));
+  return { structuredContent: value };
 };
 const failure = (error: unknown) => ({
-  isError: true,
+  isError: true as const,
   content: [{ type: "text" as const, text: error instanceof ApiError ? error.message : "Request failed." }],
 });
 
 // Rejects "." and ".." segments, which would let a call escape the repository path.
 const repo = z.string().regex(/^(?!\.{1,2}\/)[\w.-]+\/(?!\.{1,2}$)[\w.-]+$/).describe("owner/name");
 
-const summary = (issue: Issue) => ({
+const issueSummary = z.object({
+  number: z.number(),
+  title: z.string(),
+  state: z.string(),
+  author: z.string().nullable(),
+  labels: z.array(z.string()),
+  comments: z.number(),
+  url: z.string(),
+  updated_at: z.string(),
+});
+
+const summary = (issue: Issue): z.infer<typeof issueSummary> => ({
   number: issue.number,
   title: issue.title,
   state: issue.state,
@@ -52,6 +64,7 @@ export function registerTools(server: McpServer): void {
         limit: z.number().int().min(1).max(50).default(10),
         page: z.number().int().min(1).default(1),
       }),
+      outputSchema: z.object({ total: z.number(), issues: z.array(issueSummary), next_page: z.number().nullable() }),
       annotations: { readOnlyHint: true, openWorldHint: true },
       scopeChallenge: requireScopes(SCOPES.read),
     },
@@ -71,6 +84,7 @@ export function registerTools(server: McpServer): void {
     {
       description: "Get one issue with its body, truncated to 4,000 characters.",
       inputSchema: z.object({ repo, number: z.number().int().min(1) }),
+      outputSchema: issueSummary.extend({ body: z.string() }),
       annotations: { readOnlyHint: true, openWorldHint: true },
       scopeChallenge: requireScopes(SCOPES.read),
     },
@@ -95,6 +109,7 @@ export function registerTools(server: McpServer): void {
         body: z.string().max(65_536).optional(),
         labels: z.array(z.string()).max(10).optional(),
       }),
+      outputSchema: z.object({ number: z.number(), url: z.string() }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
       scopeChallenge: requireScopes(SCOPES.write),
     },
@@ -113,6 +128,7 @@ export function registerTools(server: McpServer): void {
     {
       description: "Add a comment to an issue or pull request. Returns the comment URL.",
       inputSchema: z.object({ repo, number: z.number().int().min(1), body: z.string().min(1).max(65_536) }),
+      outputSchema: z.object({ url: z.string() }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
       scopeChallenge: requireScopes(SCOPES.write),
     },

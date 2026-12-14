@@ -16,6 +16,7 @@ This page lists what an AI app can do with each permission when it connects to <
 | --- | --- | --- | --- |
 | `search_items` | Read | `saas:read` | Search items by text. |
 | `create_item` | Write | `saas:write` | Create an item. |
+| `delete_item` | Full access | `saas:admin` | Delete an item permanently, after you confirm. |
 
 ## Scope descriptions
 

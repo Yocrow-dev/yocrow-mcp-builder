@@ -41,7 +41,11 @@ export async function api<T>(method: Method, path: string, auth?: AuthInfo, body
       }
       throw new ApiError(0, read ? "The API did not respond." : "The API did not respond. The change may or may not have been applied.");
     }
-    if (response.ok) return (response.status === 204 ? undefined : await response.json()) as T;
+    if (response.ok) {
+      // Some APIs answer a delete with 200 and no body.
+      const text = await response.text();
+      return (text ? JSON.parse(text) : undefined) as T;
+    }
 
     // A 429 means nothing ran, so even writes may retry. Other failures retry only for reads.
     const retryable = response.status === 429 || (read && [502, 503, 504].includes(response.status));

@@ -45,8 +45,11 @@ Sources: the MCP [Security Best Practices](https://modelcontextprotocol.io/docs/
 ## Destructive actions
 
 - Mark them full access with `destructiveHint: true` and the `admin` scope.
-- Require a `confirm: true` argument, so an agent cannot delete as a side effect of another call. The check warns when it is missing.
-- Make the description say exactly what is deleted and that it cannot be undone.
+- Ask the user with form elicitation when the client supports it. The question goes to the user, not the model, so a prompt injection cannot confirm it. The templates' `delete_item` does this and ignores the agent's `confirm` in that case.
+- Otherwise require a `confirm: true` argument, so an agent cannot delete as a side effect of another call. The check warns when it is missing.
+- Make the description and the question say exactly what is deleted and that it cannot be undone.
+- Never ask for passwords, API keys or payment details in a form. Answers pass through the client and can reach the model. Sign-in belongs in OAuth.
+- The answer comes back on a retried call. Python carries it in an encrypted `requestState`. Set `REQUEST_STATE_KEY` to the same secret of at least 32 bytes on every instance, or a question asked by one instance fails on another. TypeScript and Go keep no state between the two calls.
 
 ## Local servers
 

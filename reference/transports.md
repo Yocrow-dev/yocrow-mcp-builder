@@ -31,6 +31,7 @@ Editor config:
 - The templates listen on `127.0.0.1` for local testing. In production, bind to the address your platform requires and put the server behind HTTPS.
 - Turn on OAuth from `auth.md` before exposing it.
 - Keep no per-user state in memory. Store anything that must persist in the product's own backend.
+- Python only: when several instances serve one URL, set `REQUEST_STATE_KEY` to the same secret on each, so a user's confirmation works on any instance. Generate one with `python -c "import secrets; print(secrets.token_hex(32))"`.
 
 Editor config:
 

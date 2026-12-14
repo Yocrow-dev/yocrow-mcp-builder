@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 import random
 import time
@@ -15,6 +16,9 @@ from .upstream import credential
 BASE_URL = os.environ.get("SAAS_API_URL", "")
 RETRIES = 2
 MAX_WAIT = 10.0
+
+# httpx2 logs every request URL, which would put tool arguments in the logs.
+logging.getLogger("httpx2").setLevel(logging.WARNING)
 
 
 async def api(method: str, path: str, *, params: dict[str, Any] | None = None, body: Any = None) -> Any:
@@ -38,7 +42,8 @@ async def api(method: str, path: str, *, params: dict[str, Any] | None = None, b
                     continue
                 raise ApiError("The API could not be reached.")
             if response.is_success:
-                return None if response.status_code == 204 else response.json()
+                # Some APIs answer a delete with 200 and no body.
+                return response.json() if response.content else None
             # A 429 means nothing ran, so even writes may retry. Other failures retry only for reads.
             retryable = response.status_code == 429 or (read and response.status_code in (502, 503, 504))
             wait = _retry_after(response)

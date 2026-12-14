@@ -60,7 +60,7 @@ for (const tool of tools) {
   const schema = tool.inputSchema ?? {};
   if (schema.type !== "object") errors.push(at("inputSchema must be an object schema."));
   if (level(tool) === "full" && schema.properties?.confirm?.type !== "boolean") {
-    warnings.push(at("full access tool without a boolean confirm input. Require confirm: true before deleting or overwriting."));
+    warnings.push(at("full access tool without a boolean confirm input. Ask the user through elicitation, and require confirm: true when the client cannot ask."));
   }
   for (const [key, property] of Object.entries(schema.properties ?? {})) {
     const text = property?.description ?? "";

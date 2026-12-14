@@ -26,7 +26,7 @@ Read `reference/tool-design.md` and apply every rule. Write the tool list as a t
 
 ## 3. Start from the template
 
-Copy `templates/<language>/` into the project. It already provides the transport switch, OAuth, the API client, error handling and two example tools. Replace the example tools with the designed ones. Keep the structure.
+Copy `templates/<language>/` into the project. It already provides the transport switch, OAuth, the API client, error handling and one example tool per access level, each with an output schema. `delete_item` shows how to ask the user before a full access action. Replace the example tools with the designed ones. Keep the structure.
 
 ## 4. Add authentication
 

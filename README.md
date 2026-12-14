@@ -25,7 +25,7 @@ Yocrow Magic builds the server the way we run 40 of them in Yocrow:
 
 - **Few, task-shaped tools.** One tool per job a user wants done, not one per endpoint.
 - **Short descriptions.** Hard limits on every tool and input, enforced by a check.
-- **Clear permissions.** Every tool is read, write or full access, so assistants ask before changing data and users grant only what they need.
+- **Clear permissions.** Every tool is read, write or full access, so assistants ask before changing data and users grant only what they need. Before deleting anything, the server asks you directly, so the AI cannot approve it on your behalf.
 - **Official MCP.** Built on the official SDKs and the latest specification, 2026-07-28.
 - **Secure sign-in.** API keys or OAuth 2.1, using the SDKs' own security helpers. Nothing hand-rolled.
 - **Secure by default.** Rate limits per user, safe retries, no token passthrough, input limits, result size limits and secret redaction are built in, following the official MCP security guidance.
@@ -67,7 +67,7 @@ git clone https://github.com/Yocrow-dev/yocrow-mcp-builder ~/.claude/skills/yocr
 Every change runs in CI:
 
 - The check, against all three templates and the GitHub example.
-- An OAuth 2.1 test against a real [Keycloak](https://www.keycloak.org) server. It proves that each template rejects missing, forged and wrong-audience tokens, enforces each tool's permission, and exchanges the user's token instead of passing it on to your API.
+- An OAuth 2.1 test against a real [Keycloak](https://www.keycloak.org) server. It proves that each template rejects missing, forged and wrong-audience tokens, enforces each tool's permission, exchanges the user's token instead of passing it on to your API, and deletes nothing until the user confirms.
 
 Run the OAuth test yourself with Docker and Node.js 24:
 

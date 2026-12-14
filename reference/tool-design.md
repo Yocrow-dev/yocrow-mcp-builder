@@ -30,6 +30,7 @@ Every tool definition is sent to the model on every turn. Each extra tool and wo
 
 ## Outputs
 
+- Declare an output schema and return structured content. The templates do this, and the SDKs add the same JSON as text for clients that read only text.
 - Return only the fields an agent needs for its next step: IDs, names, status, URLs, timestamps. Drop internal and display-only fields.
 - Paginate every list. Take `limit` with a small default and return `next_cursor`.
 - Keep a single result under 10,000 characters. The templates refuse larger results and tell the agent to narrow the query. Truncate long text fields and say so.
@@ -48,5 +49,5 @@ Give every tool exactly one level. The level sets its annotations and its OAuth 
 
 - Never combine levels in one tool. A tool that reads and may also change data is a write tool.
 - Also set `idempotentHint: true` on write tools when repeating the call has no further effect, and `openWorldHint: true` when the tool reaches an external service.
-- Full access tools take a `confirm: true` argument, so nothing is deleted as a side effect.
+- Full access tools ask the user before acting. Copy `delete_item` from the template: it asks through the client when it can, and otherwise requires `confirm: true`. See `security.md`.
 - Name tools so the verb matches the level. The check fails a `delete_` tool that is not full access, and a `create_` or `update_` tool marked read.

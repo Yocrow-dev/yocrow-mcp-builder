@@ -1,26 +1,37 @@
-import { type McpServer, requireScopes } from "@modelcontextprotocol/server";
+import { acceptedContent, inputRequired, inputResponse, type McpServer, requireScopes } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { api, ApiError } from "./api.ts";
 import { SCOPES } from "./scopes.ts";
 
-type Item = { id: string; name: string; status: string; url: string; updated_at: string };
-
 const MAX_RESULT = 10_000;
 
-const text = (value: unknown) => {
-  const json = JSON.stringify(value);
-  if (json.length <= MAX_RESULT) return { content: [{ type: "text" as const, text: json }] };
-  return failure(new ApiError(0, `The result is ${json.length} characters, over the ${MAX_RESULT} limit. Narrow the query or lower limit.`));
+// Only the fields an agent needs to decide its next step.
+const item = z.object({ id: z.string(), name: z.string(), status: z.string(), url: z.string(), updated_at: z.string() });
+type Item = z.infer<typeof item>;
+const compact = ({ id, name, status, url, updated_at }: Item): Item => ({ id, name, status, url, updated_at });
+
+// IDs go into URL paths, so they may not contain "/" or ".".
+const itemId = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).describe("The item's id");
+const confirmation = z.object({ confirm: z.boolean().meta({ title: "Delete permanently" }) });
+
+// The SDK adds the same JSON as text for clients that read only text.
+const result = <T extends Record<string, unknown>>(value: T) => {
+  const size = JSON.stringify(value).length;
+  if (size > MAX_RESULT) return failure(new ApiError(0, `The result is ${size} characters, over the ${MAX_RESULT} limit. Narrow the query or lower limit.`));
+  return { structuredContent: value };
 };
 const failure = (error: unknown) => ({
-  isError: true,
+  isError: true as const,
   content: [{ type: "text" as const, text: error instanceof ApiError ? error.message : "Request failed." }],
 });
 
-// Only the fields an agent needs to decide its next step.
-const compact = ({ id, name, status, url, updated_at }: Item) => ({ id, name, status, url, updated_at });
-
 export function registerTools(server: McpServer): void {
+  // A form elicitation reaches the user directly, so the model cannot confirm on their behalf.
+  const canAskUser = () => {
+    const elicitation = server.server.getClientCapabilities()?.elicitation;
+    return elicitation !== undefined && (elicitation.form !== undefined || elicitation.url === undefined);
+  };
+
   server.registerTool(
     "search_items",
     {
@@ -30,6 +41,7 @@ export function registerTools(server: McpServer): void {
         limit: z.number().int().min(1).max(50).default(10),
         cursor: z.string().max(500).optional().describe("next_cursor from the previous page"),
       }),
+      outputSchema: z.object({ items: z.array(item), next_cursor: z.string().nullable() }),
       annotations: { readOnlyHint: true, openWorldHint: true },
       scopeChallenge: requireScopes(SCOPES.read),
     },
@@ -37,7 +49,7 @@ export function registerTools(server: McpServer): void {
       try {
         const params = new URLSearchParams({ q: query, limit: String(limit), ...(cursor ? { cursor } : {}) });
         const page = await api<{ data: Item[]; next_cursor?: string }>("GET", `items?${params}`, ctx.http?.authInfo);
-        return text({ items: page.data.map(compact), next_cursor: page.next_cursor ?? null });
+        return result({ items: page.data.map(compact), next_cursor: page.next_cursor ?? null });
       } catch (error) {
         return failure(error);
       }
@@ -52,12 +64,47 @@ export function registerTools(server: McpServer): void {
         name: z.string().min(1).max(200),
         body: z.string().max(10_000).optional(),
       }),
+      outputSchema: item,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
       scopeChallenge: requireScopes(SCOPES.write),
     },
     async (input, ctx) => {
       try {
-        return text(compact(await api<Item>("POST", "items", ctx.http?.authInfo, input)));
+        return result(compact(await api<Item>("POST", "items", ctx.http?.authInfo, input)));
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete_item",
+    {
+      description: "Delete an item permanently. The user confirms first.",
+      inputSchema: z.object({
+        id: itemId,
+        confirm: z.boolean().default(false).describe("Set to true only after the user agrees"),
+      }),
+      outputSchema: z.object({ id: z.string(), deleted: z.boolean() }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+      scopeChallenge: requireScopes(SCOPES.full),
+    },
+    async ({ id, confirm }, ctx) => {
+      try {
+        if (canAskUser()) {
+          if (inputResponse(ctx.mcpReq.inputResponses, "confirm").kind === "missing") {
+            return inputRequired({
+              inputRequests: {
+                confirm: inputRequired.elicit({ message: `Delete item ${id}? This cannot be undone.`, requestedSchema: confirmation }),
+              },
+            });
+          }
+          if (acceptedContent(ctx.mcpReq.inputResponses, "confirm", confirmation)?.confirm !== true) return result({ id, deleted: false });
+        } else if (!confirm) {
+          return failure(new ApiError(0, "Ask the user to confirm, then call again with confirm: true."));
+        }
+        await api("DELETE", `items/${encodeURIComponent(id)}`, ctx.http?.authInfo);
+        return result({ id, deleted: true });
       } catch (error) {
         return failure(error);
       }
