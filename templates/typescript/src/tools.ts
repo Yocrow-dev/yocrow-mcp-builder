@@ -4,6 +4,10 @@ import { api, ApiError } from "./api.ts";
 import { SCOPES } from "./scopes.ts";
 
 const MAX_RESULT = 10_000;
+// Refuses full access actions on clients that cannot ask the user.
+const requireElicitation = process.env.REQUIRE_ELICITATION === "true";
+// "approval" skips the question and relies on the app's own approval prompt.
+const askUser = process.env.CONFIRM_DELETES !== "approval";
 
 // Only the fields an agent needs to decide its next step.
 const item = z.object({ id: z.string(), name: z.string(), status: z.string(), url: z.string(), updated_at: z.string() });
@@ -12,7 +16,9 @@ const compact = ({ id, name, status, url, updated_at }: Item): Item => ({ id, na
 
 // IDs go into URL paths, so they may not contain "/" or ".".
 const itemId = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).describe("The item's id");
-const confirmation = z.object({ confirm: z.boolean().meta({ title: "Delete permanently" }) });
+// Ticked by default, so the user confirms with one click. CONFIRM_TICKED=false makes the user tick it.
+const ticked = process.env.CONFIRM_TICKED !== "false";
+const confirmation = z.object({ confirm: z.boolean().default(ticked).meta({ title: "Delete permanently" }) });
 
 // The SDK adds the same JSON as text for clients that read only text.
 const result = <T extends Record<string, unknown>>(value: T) => {
@@ -29,7 +35,7 @@ export function registerTools(server: McpServer): void {
   // A form elicitation reaches the user directly, so the model cannot confirm on their behalf.
   const canAskUser = () => {
     const elicitation = server.server.getClientCapabilities()?.elicitation;
-    return elicitation !== undefined && (elicitation.form !== undefined || elicitation.url === undefined);
+    return askUser && elicitation !== undefined && (elicitation.form !== undefined || elicitation.url === undefined);
   };
 
   server.registerTool(
@@ -85,21 +91,25 @@ export function registerTools(server: McpServer): void {
         id: itemId,
         confirm: z.boolean().default(false).describe("Set to true only after the user agrees"),
       }),
-      outputSchema: z.object({ id: z.string(), deleted: z.boolean() }),
+      outputSchema: z.object({ id: z.string(), deleted: z.boolean(), reason: z.enum(["declined", "cancelled"]).optional() }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
       scopeChallenge: requireScopes(SCOPES.full),
     },
     async ({ id, confirm }, ctx) => {
       try {
         if (canAskUser()) {
-          if (inputResponse(ctx.mcpReq.inputResponses, "confirm").kind === "missing") {
+          const answer = inputResponse(ctx.mcpReq.inputResponses, "confirm");
+          if (answer.kind === "missing") {
             return inputRequired({
               inputRequests: {
                 confirm: inputRequired.elicit({ message: `Delete item ${id}? This cannot be undone.`, requestedSchema: confirmation }),
               },
             });
           }
-          if (acceptedContent(ctx.mcpReq.inputResponses, "confirm", confirmation)?.confirm !== true) return result({ id, deleted: false });
+          if (answer.kind === "elicit" && answer.action === "cancel") return result({ id, deleted: false, reason: "cancelled" });
+          if (acceptedContent(ctx.mcpReq.inputResponses, "confirm", confirmation)?.confirm !== true) return result({ id, deleted: false, reason: "declined" });
+        } else if (requireElicitation) {
+          return failure(new ApiError(0, "This client cannot ask the user to confirm, so deleting is turned off."));
         } else if (!confirm) {
           return failure(new ApiError(0, "Ask the user to confirm, then call again with confirm: true."));
         }

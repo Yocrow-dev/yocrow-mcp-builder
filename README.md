@@ -24,9 +24,9 @@ An AI assistant reads every tool your server offers on every request. Most MCP s
 Yocrow Magic builds the server the way we run 40 of them in Yocrow:
 
 - **Few, task-shaped tools.** One tool per job a user wants done, not one per endpoint.
-- **Short descriptions.** Hard limits on every tool and input, enforced by a check.
+- **Short descriptions.** Limits on every tool and input, enforced by a check.
 - **Clear permissions.** Every tool is read, write or full access, so assistants ask before changing data and users grant only what they need.
-- **You approve every delete.** Before deleting anything, the server asks you directly in your AI app, using MCP elicitation. The AI cannot approve it on your behalf. Apps that cannot show the question require the AI to confirm with you first.
+- **You approve every delete.** Before deleting anything, the server asks you directly in your AI app, using MCP elicitation. The AI cannot approve it on your behalf. Apps that cannot show the question require the AI to confirm with you first, or you can turn deleting off for them.
 - **Official MCP.** Built on the official SDKs and the latest specification, 2026-07-28.
 - **Secure sign-in.** API keys or OAuth 2.1, using the SDKs' own security helpers. Nothing hand-rolled.
 - **Secure by default.** Rate limits per user, safe retries, no token passthrough, input limits, result size limits and secret redaction are built in, following the official MCP security guidance.
@@ -35,7 +35,7 @@ Yocrow Magic builds the server the way we run 40 of them in Yocrow:
 
 1. Reads your codebase, API spec or docs, and asks only what it cannot find.
 2. Proposes the tools, each with its access level, for you to approve.
-3. Writes the server in TypeScript, Python or Go, matching your codebase.
+3. Writes the server in TypeScript, Python or Go, following your codebase's conventions, either inside your API or as its own service.
 4. Adds sign-in, API keys or OAuth 2.1, and a permission check on every tool.
 5. Writes `SCOPES.md` for your docs.
 6. Runs the check and fixes anything that fails.
@@ -43,7 +43,8 @@ Yocrow Magic builds the server the way we run 40 of them in Yocrow:
 
 ## What you get
 
-- An MCP server that runs locally over stdio, or hosted over HTTP.
+- An MCP server hosted over HTTP, or running locally over stdio.
+- A `server.json` file, ready to list your server in the official MCP Registry.
 - A `SCOPES.md` page for your docs, listing every tool with its access level: read, write or full access. It also gives the scope descriptions to add to your sign-in provider, so users see clearly what they are allowing.
 - A report with the tools, the check result and anything left for you to set up.
 

@@ -46,14 +46,17 @@ Sources: the MCP [Security Best Practices](https://modelcontextprotocol.io/docs/
 
 - Mark them full access with `destructiveHint: true` and the `admin` scope.
 - Ask the user with form elicitation when the client supports it. The question goes to the user, not the model, so a prompt injection cannot confirm it. The templates' `delete_item` does this and ignores the agent's `confirm` in that case.
-- Otherwise require a `confirm: true` argument, so an agent cannot delete as a side effect of another call. The check warns when it is missing.
+- Otherwise require a `confirm: true` argument, so an agent cannot delete as a side effect of another call. Here the model sets the flag, so the client's own approval prompt is the real safeguard. The check warns when `confirm` is missing.
+- Set `REQUIRE_ELICITATION=true` to refuse full access actions on clients that cannot ask the user. This closes the gap above, at the cost of those clients not being able to delete at all.
+- The question starts with the box ticked, so the user confirms with one click. Set `CONFIRM_TICKED=false` to make the user tick it first.
+- Set `CONFIRM_DELETES=approval` to skip the question and rely on the app's own approval prompt. This removes the second click but loses the protection when users auto-approve tools. Use it only when the app always shows its prompt.
+- Return why nothing happened. The templates answer `reason: "declined"` or `reason: "cancelled"`, so the agent can tell a refusal from a dismissed question.
 - Make the description and the question say exactly what is deleted and that it cannot be undone.
-- Never ask for passwords, API keys or payment details in a form. Answers pass through the client and can reach the model. Sign-in belongs in OAuth.
 - The answer comes back on a retried call. Python carries it in an encrypted `requestState`. Set `REQUEST_STATE_KEY` to the same secret of at least 32 bytes on every instance, or a question asked by one instance fails on another. TypeScript and Go keep no state between the two calls.
 
 ## Local servers
 
-- Prefer stdio. Only the editor that started the server can talk to it.
+- Use stdio for a server on the user's computer. Only the editor that started it can talk to it.
 - A local HTTP server must listen on `127.0.0.1` with DNS rebinding protection on. The templates do both.
 
 ## Logging
@@ -63,6 +66,4 @@ Sources: the MCP [Security Best Practices](https://modelcontextprotocol.io/docs/
 
 ## Supply chain
 
-- Commit the lockfile and install with `npm ci`, `pip install` from a lock, or `go mod download`.
-- Run `npm audit`, `pip-audit` or `govulncheck` in CI, and enable Dependabot.
-- Pin CI actions to a commit SHA.
+- Use the dependency and vulnerability scanning the project already has. Add one only if there is none.

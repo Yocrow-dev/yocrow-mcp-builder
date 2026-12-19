@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -44,14 +46,22 @@ type DeleteInput struct {
 type DeleteOutput struct {
 	ID      string `json:"id"`
 	Deleted bool   `json:"deleted"`
+	Reason  string `json:"reason,omitempty" jsonschema:"declined or cancelled, when nothing was deleted"`
 }
+
+// requireElicitation refuses full access actions on clients that cannot ask the user.
+var requireElicitation = os.Getenv("REQUIRE_ELICITATION") == "true"
+
+// askUser is false when CONFIRM_DELETES is "approval", which relies on the app's own approval prompt.
+var askUser = os.Getenv("CONFIRM_DELETES") != "approval"
 
 // itemID keeps "/" and "." out of IDs, because they go into URL paths.
 const itemID = `^[A-Za-z0-9_-]{1,100}$`
 
 var confirmation = &jsonschema.Schema{
-	Type:       "object",
-	Properties: map[string]*jsonschema.Schema{"confirm": {Type: "boolean", Title: "Delete permanently"}},
+	Type: "object",
+	// Ticked by default, so the user confirms with one click. CONFIRM_TICKED=false makes the user tick it.
+	Properties: map[string]*jsonschema.Schema{"confirm": {Type: "boolean", Title: "Delete permanently", Default: json.RawMessage(strconv.FormatBool(os.Getenv("CONFIRM_TICKED") != "false"))}},
 	Required:   []string{"confirm"},
 }
 
@@ -83,7 +93,7 @@ func pattern(expr string) func(*jsonschema.Schema) {
 // A form reaches the user directly, so the model cannot confirm on their behalf.
 func canAskUser(req *mcp.CallToolRequest) bool {
 	caps := req.ClientCapabilities()
-	return caps != nil && caps.Elicitation != nil && (caps.Elicitation.Form != nil || caps.Elicitation.URL == nil)
+	return askUser && caps != nil && caps.Elicitation != nil && (caps.Elicitation.Form != nil || caps.Elicitation.URL == nil)
 }
 
 func registerTools(server *mcp.Server) {
@@ -154,9 +164,14 @@ func registerTools(server *mcp.Server) {
 					RequestedSchema: confirmation,
 				}}}, DeleteOutput{}, nil
 			}
-			if answer.Action != "accept" || answer.Content["confirm"] != true {
-				return nil, DeleteOutput{ID: in.ID}, nil
+			if answer.Action == "cancel" {
+				return nil, DeleteOutput{ID: in.ID, Reason: "cancelled"}, nil
 			}
+			if answer.Action != "accept" || answer.Content["confirm"] != true {
+				return nil, DeleteOutput{ID: in.ID, Reason: "declined"}, nil
+			}
+		} else if requireElicitation {
+			return nil, DeleteOutput{}, errors.New("this client cannot ask the user to confirm, so deleting is turned off")
 		} else if !in.Confirm {
 			return nil, DeleteOutput{}, errors.New("ask the user to confirm, then call again with confirm: true")
 		}

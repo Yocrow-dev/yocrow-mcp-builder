@@ -148,73 +148,102 @@ function serverCommand(language) {
 }
 
 async function testLanguage(language, tokens) {
-  const { command, args: commandArgs, cwd } = serverCommand(language);
+  const server = serverCommand(language);
+  await runServer(server, {}, (check) => coreChecks(check, tokens), language);
+  // Strict mode: a client that cannot ask the user cannot delete, even with confirm: true.
+  await runServer(server, { REQUIRE_ELICITATION: "true" }, async (check) => {
+    deletes = 0;
+    const strict = await rpc(tokens.admin, "delete_item", { id: "1", confirm: true });
+    check("Strict mode refuses a delete when the client cannot ask", JSON.stringify(strict.body).includes("cannot ask the user") && deletes === 0, JSON.stringify(strict.body).slice(0, 200));
+  }, language);
+  // CONFIRM_TICKED=false: the box starts unticked.
+  await runServer(server, { CONFIRM_TICKED: "false" }, async (check) => {
+    const asked = await rpc(tokens.admin, "delete_item", { id: "1" }, { capabilities: { elicitation: { form: {} } } });
+    const [question] = Object.values(asked.body.result?.inputRequests ?? {});
+    check("CONFIRM_TICKED=false starts the box unticked", question?.params?.requestedSchema?.properties?.confirm?.default === false, JSON.stringify(asked.body).slice(0, 200));
+  }, language);
+  // Approval mode: the server skips the question and relies on the app's approval prompt.
+  await runServer(server, { CONFIRM_DELETES: "approval" }, async (check) => {
+    deletes = 0;
+    const direct = await rpc(tokens.admin, "delete_item", { id: "1", confirm: true }, { capabilities: { elicitation: { form: {} } } });
+    check("Approval mode deletes with confirm: true without asking", direct.body.result?.structuredContent?.deleted === true && deletes === 1, JSON.stringify(direct.body).slice(0, 200));
+  }, language);
+}
+
+async function runServer({ command, args: commandArgs, cwd }, extraEnv, run, language) {
   const env = {
     ...process.env, MCP_TRANSPORT: "http", PORT: "4900", MCP_RESOURCE_URL: MCP, SAAS_API_URL: `http://127.0.0.1:${API_PORT}/`,
     OAUTH_ISSUER: ISSUER, OAUTH_JWKS_URL: `${ISSUER}/protocol/openid-connect/certs`, OAUTH_TOKEN_URL: `${ISSUER}/protocol/openid-connect/token`,
     OAUTH_CLIENT_ID: "mcp-server", OAUTH_CLIENT_SECRET: "mcp-secret", SAAS_API_AUDIENCE: "saas-api", RATE_LIMIT_PER_MINUTE: "1000",
+    ...extraEnv,
   };
   const child = spawn(command, commandArgs, { cwd, env, stdio: "ignore" });
   try {
     await waitFor("http://127.0.0.1:4900/.well-known/oauth-protected-resource/mcp", 30);
-    const check = (name, ok, detail) => record(language, name, ok, detail);
-    const isError = (r) => r.status !== 200 || r.body.result?.isError === true || r.body.error !== undefined;
-
-    const metadata = await (await fetch("http://127.0.0.1:4900/.well-known/oauth-protected-resource/mcp")).json();
-    check("Serves Protected Resource Metadata", metadata.resource === MCP && metadata.authorization_servers?.includes(ISSUER));
-
-    const anonymous = await rpc(undefined, "search_items", { query: "x" });
-    check("Rejects a request without a token", anonymous.status === 401 && anonymous.challenge.includes("resource_metadata"), `HTTP ${anonymous.status}`);
-
-    const foreign = await rpc(tokens.otherApp, "search_items", { query: "x" });
-    check("Rejects a token issued for another audience", foreign.status === 401, `HTTP ${foreign.status}`);
-
-    const forged = await rpc(`${tokens.read.slice(0, -4)}AAAA`, "search_items", { query: "x" });
-    check("Rejects a token with a bad signature", forged.status === 401, `HTTP ${forged.status}`);
-
-    lastUpstream = undefined;
-    const read = await rpc(tokens.read, "search_items", { query: "x" });
-    const upstream = lastUpstream ? claims(lastUpstream) : {};
-    check("Runs a read tool with a read token", !isError(read), `HTTP ${read.status}`);
-    check("Sends an exchanged token upstream, not the MCP token", lastUpstream !== tokens.read && upstream.aud === "saas-api" && upstream.azp === "mcp-server", `aud ${upstream.aud}, azp ${upstream.azp}`);
-
-    const denied = await rpc(tokens.read, "create_item", { name: "x" });
-    check("Refuses a write tool with a read token", isError(denied) && (denied.status === 403 || JSON.stringify(denied.body).includes("saas:write")), `HTTP ${denied.status}`);
-
-    const write = await rpc(tokens.write, "create_item", { name: "x" });
-    check("Runs a write tool with a write token", !isError(write), `HTTP ${write.status}`);
-
-    const target = { id: "1", confirm: true };
-    const refused = await rpc(tokens.write, "delete_item", target);
-    check("Refuses a full access tool with a write token", isError(refused) && (refused.status === 403 || JSON.stringify(refused.body).includes("saas:admin")), `HTTP ${refused.status}`);
-
-    deletes = 0;
-    const confirmed = await rpc(tokens.admin, "delete_item", target);
-    check("Deletes with an admin token and confirm: true when the client cannot ask", confirmed.body.result?.structuredContent?.deleted === true && deletes === 1, JSON.stringify(confirmed.body).slice(0, 200));
-
-    // With form elicitation, the user answers. The agent's confirm: true must not be enough.
-    const form = { elicitation: { form: {} } };
-    deletes = 0;
-    const asked = await rpc(tokens.admin, "delete_item", target, { capabilities: form });
-    // The server assigns the key of each input request.
-    const [[key, question] = []] = Object.entries(asked.body.result?.inputRequests ?? {});
-    check("Asks the user before deleting, even with confirm: true", asked.body.result?.resultType === "input_required" && question?.method === "elicitation/create" && deletes === 0, JSON.stringify(asked.body).slice(0, 200));
-
-    const answer = (response) => rpc(tokens.admin, "delete_item", target, {
-      capabilities: form, inputResponses: { [key]: response },
-      ...(asked.body.result?.requestState && { requestState: asked.body.result.requestState }),
-    });
-    const declined = await answer({ action: "decline" });
-    check("Deletes nothing when the user declines", declined.body.result?.structuredContent?.deleted === false && deletes === 0, JSON.stringify(declined.body).slice(0, 200));
-
-    const accepted = await answer({ action: "accept", content: { confirm: true } });
-    check("Deletes when the user accepts", accepted.body.result?.structuredContent?.deleted === true && deletes === 1, JSON.stringify(accepted.body).slice(0, 200));
+    await run((name, ok, detail) => record(language, name, ok, detail));
   } catch (error) {
     record(language, "Server started", false, error.message);
   } finally {
     child.kill();
     await sleep(500);
   }
+}
+
+async function coreChecks(check, tokens) {
+  const isError = (r) => r.status !== 200 || r.body.result?.isError === true || r.body.error !== undefined;
+
+  const metadata = await (await fetch("http://127.0.0.1:4900/.well-known/oauth-protected-resource/mcp")).json();
+  check("Serves Protected Resource Metadata", metadata.resource === MCP && metadata.authorization_servers?.includes(ISSUER));
+
+  const anonymous = await rpc(undefined, "search_items", { query: "x" });
+  check("Rejects a request without a token", anonymous.status === 401 && anonymous.challenge.includes("resource_metadata"), `HTTP ${anonymous.status}`);
+
+  const foreign = await rpc(tokens.otherApp, "search_items", { query: "x" });
+  check("Rejects a token issued for another audience", foreign.status === 401, `HTTP ${foreign.status}`);
+
+  const forged = await rpc(`${tokens.read.slice(0, -4)}AAAA`, "search_items", { query: "x" });
+  check("Rejects a token with a bad signature", forged.status === 401, `HTTP ${forged.status}`);
+
+  lastUpstream = undefined;
+  const read = await rpc(tokens.read, "search_items", { query: "x" });
+  const upstream = lastUpstream ? claims(lastUpstream) : {};
+  check("Runs a read tool with a read token", !isError(read), `HTTP ${read.status}`);
+  check("Sends an exchanged token upstream, not the MCP token", lastUpstream !== tokens.read && upstream.aud === "saas-api" && upstream.azp === "mcp-server", `aud ${upstream.aud}, azp ${upstream.azp}`);
+
+  const denied = await rpc(tokens.read, "create_item", { name: "x" });
+  check("Refuses a write tool with a read token", isError(denied) && (denied.status === 403 || JSON.stringify(denied.body).includes("saas:write")), `HTTP ${denied.status}`);
+
+  const write = await rpc(tokens.write, "create_item", { name: "x" });
+  check("Runs a write tool with a write token", !isError(write), `HTTP ${write.status}`);
+
+  const target = { id: "1", confirm: true };
+  const refused = await rpc(tokens.write, "delete_item", target);
+  check("Refuses a full access tool with a write token", isError(refused) && (refused.status === 403 || JSON.stringify(refused.body).includes("saas:admin")), `HTTP ${refused.status}`);
+
+  deletes = 0;
+  const confirmed = await rpc(tokens.admin, "delete_item", target);
+  check("Deletes with an admin token and confirm: true when the client cannot ask", confirmed.body.result?.structuredContent?.deleted === true && deletes === 1, JSON.stringify(confirmed.body).slice(0, 200));
+
+  // With form elicitation, the user answers. The agent's confirm: true must not be enough.
+  const form = { elicitation: { form: {} } };
+  deletes = 0;
+  const asked = await rpc(tokens.admin, "delete_item", target, { capabilities: form });
+  // The server assigns the key of each input request.
+  const [[key, question] = []] = Object.entries(asked.body.result?.inputRequests ?? {});
+  check("Asks the user before deleting, with the box ticked, even with confirm: true", asked.body.result?.resultType === "input_required" && question?.method === "elicitation/create" && question.params?.requestedSchema?.properties?.confirm?.default === true && deletes === 0, JSON.stringify(asked.body).slice(0, 200));
+
+  const answer = (response) => rpc(tokens.admin, "delete_item", target, {
+    capabilities: form, inputResponses: { [key]: response },
+    ...(asked.body.result?.requestState && { requestState: asked.body.result.requestState }),
+  });
+  const declined = await answer({ action: "decline" });
+  check("Deletes nothing when the user declines, and says so", declined.body.result?.structuredContent?.deleted === false && declined.body.result.structuredContent.reason === "declined" && deletes === 0, JSON.stringify(declined.body).slice(0, 200));
+
+  const cancelled = await answer({ action: "cancel" });
+  check("Deletes nothing when the user dismisses the question, and says so", cancelled.body.result?.structuredContent?.reason === "cancelled" && deletes === 0, JSON.stringify(cancelled.body).slice(0, 200));
+
+  const accepted = await answer({ action: "accept", content: { confirm: true } });
+  check("Deletes when the user accepts", accepted.body.result?.structuredContent?.deleted === true && deletes === 1, JSON.stringify(accepted.body).slice(0, 200));
 }
 
 const startedKeycloak = await startKeycloak();

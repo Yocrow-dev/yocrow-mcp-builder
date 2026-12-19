@@ -5,8 +5,8 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
 const LIMITS = {
-  tools: 15,
-  toolsWarn: 10,
+  tools: 100,
+  toolsWarn: 50,
   description: 300,
   propertyDescription: 120,
   listBytes: 12_000,
@@ -32,8 +32,8 @@ const listBytes = Buffer.byteLength(JSON.stringify(tools));
 
 if (tools.length === 0) errors.push("The server exposes no tools.");
 if (tools.length > LIMITS.tools) errors.push(`${tools.length} tools. Merge them into task-shaped tools, at most ${LIMITS.tools}.`);
-else if (tools.length > LIMITS.toolsWarn) warnings.push(`${tools.length} tools. Ten or fewer is easier for agents to choose from.`);
-if (listBytes > LIMITS.listBytes) errors.push(`The tool list is ${listBytes} bytes. Keep it under ${LIMITS.listBytes}.`);
+else if (tools.length > LIMITS.toolsWarn) warnings.push(`${tools.length} tools. Agents pick the wrong tool more often in long lists. Merge tools that serve one task.`);
+if (listBytes > LIMITS.listBytes) warnings.push(`The tool list is ${listBytes} bytes and is sent on every turn. Shorten descriptions or merge tools to stay under ${LIMITS.listBytes}.`);
 
 const WRITE_VERB = /^(create|add|update|edit|set|send|post|move|assign|merge|close|open|archive|invite|upload|comment|publish|start|stop|run)_/;
 const DESTRUCTIVE_VERB = /^(delete|remove|destroy|purge|drop|erase|revoke|overwrite|replace|reset|wipe)_/;

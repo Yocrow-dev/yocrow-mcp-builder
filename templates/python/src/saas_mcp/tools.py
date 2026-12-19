@@ -1,4 +1,5 @@
-from typing import Annotated, TypeVar
+import os
+from typing import Annotated, Literal, TypeVar
 from urllib.parse import quote
 
 from mcp.server.mcpserver import AcceptedElicitation, Context, Elicit, ElicitationResult, MCPServer, Resolve
@@ -12,6 +13,10 @@ from .scopes import require
 
 
 MAX_RESULT = 10_000
+# Refuses full access actions on clients that cannot ask the user.
+REQUIRE_ELICITATION = os.environ.get("REQUIRE_ELICITATION") == "true"
+# "approval" skips the question and relies on the app's own approval prompt.
+ASK_USER = os.environ.get("CONFIRM_DELETES") != "approval"
 
 # IDs go into URL paths, so they may not contain "/" or ".".
 ItemId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,100}$", description="The item's id")]
@@ -34,10 +39,12 @@ class ItemPage(BaseModel):
 class Deletion(BaseModel):
     id: str
     deleted: bool
+    reason: Literal["declined", "cancelled"] | None = None
 
 
+# Ticked by default, so the user confirms with one click. CONFIRM_TICKED=false makes the user tick it.
 class Confirmation(BaseModel):
-    confirm: bool = Field(title="Delete permanently")
+    confirm: bool = Field(default=os.environ.get("CONFIRM_TICKED") != "false", title="Delete permanently")
 
 
 Result = TypeVar("Result", bound=BaseModel)
@@ -57,8 +64,10 @@ def ask_to_delete(id: str, confirm: bool, ctx: Context) -> Elicit[Confirmation] 
     """
     require("full")
     elicitation = ctx.client_capabilities.elicitation if ctx.client_capabilities else None
-    if elicitation is not None and (elicitation.form is not None or elicitation.url is None):
+    if ASK_USER and elicitation is not None and (elicitation.form is not None or elicitation.url is None):
         return Elicit(f"Delete item {id}? This cannot be undone.", Confirmation)
+    if REQUIRE_ELICITATION:
+        raise ToolError("This client cannot ask the user to confirm, so deleting is turned off.")
     if not confirm:
         raise ToolError("Ask the user to confirm, then call again with confirm: true.")
     return Confirmation(confirm=True)
@@ -103,7 +112,9 @@ def register_tools(server: MCPServer) -> None:
         answer: Annotated[ElicitationResult[Confirmation], Resolve(ask_to_delete)],
         confirm: Annotated[bool, Field(description="Set to true only after the user agrees")] = False,
     ) -> Deletion:
-        if not (isinstance(answer, AcceptedElicitation) and answer.data.confirm):
-            return Deletion(id=id, deleted=False)
+        if not isinstance(answer, AcceptedElicitation):
+            return Deletion(id=id, deleted=False, reason="cancelled" if answer.action == "cancel" else "declined")
+        if not answer.data.confirm:
+            return Deletion(id=id, deleted=False, reason="declined")
         await api("DELETE", f"items/{quote(id, safe='')}")
         return Deletion(id=id, deleted=True)

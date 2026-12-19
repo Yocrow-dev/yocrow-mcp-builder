@@ -6,7 +6,7 @@ Pick one model. The templates implement both. Never write OAuth flows, token par
 
 Use it when the product only issues API keys, or for a server that runs on the user's computer.
 
-- The templates read the key from `SAAS_API_KEY` and send `Authorization: Bearer <key>`. Change the header if the API expects another one.
+- The templates read the key from `SAAS_API_KEY` and send `Authorization: Bearer <key>`. Rename the variable and change the header to match the product.
 - Tell the user to create a key with the least access the tasks need.
 
 ## OAuth 2.1, for hosted servers
@@ -60,6 +60,16 @@ If the MCP server runs inside the product, replace the `credential` function in 
 | Go | `auth.go`, `scopes.go`, `upstream.go` | `auth.RequireBearerToken`, `auth.ProtectedResourceMetadataHandler` |
 
 If the product issues opaque tokens instead of JWTs, replace only the verify function with a call to its token introspection endpoint. A failed check must stay an invalid-token result, or clients get a `500` instead of a `401`: raise `OAuthError(OAuthErrorCode.InvalidToken)` in TypeScript, return `None` in Python, wrap `auth.ErrInvalidToken` in Go.
+
+## Third-party accounts: URL elicitation
+
+Use this only when a tool needs an account the MCP sign-in does not cover, such as the user's account at another service, and token exchange is not possible. The templates do not implement it, because it needs per-user storage and a web page.
+
+- Return a URL elicitation that opens a page on this server, such as `https://mcp.example.com/connect`. The page checks the user's own sign-in, then starts the other service's OAuth flow.
+- The page must confirm that the person who opens it is the user who triggered it, for example by comparing the signed-in `sub` with the one bound to the request. Otherwise a shared link lets one user take over another's account.
+- Store the other service's tokens on the server, keyed by the verified user. Never return them to the client or put them in the URL.
+- Never ask for passwords, API keys or payment details in a form elicitation. Form answers pass through the client and can reach the model.
+- On the retried call, check whether the account is connected. If not, ask again.
 
 ## Checklist
 
